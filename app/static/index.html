@@ -137,7 +137,7 @@ async function refresh() {
     const src = t.category_source === "user" ? "user" : t.category === "Uncategorized" ? "none" : "";
     return `<tr><td>${esc(t.occurred_at.replace("T", " ").slice(0, 16))}</td>
       <td>${esc(t.merchant)}</td>
-      <td><span class="tag ${src}">${esc(t.category)}</span></td>
+      <td>${t.category === "Uncategorized" ? categorySelect(t.id) : `<span class="tag ${src}">${esc(t.category)}</span>`}</td>
       <td>${esc((t.seen_in || "").split(",").join(", "))}</td>
       <td class="num">${inr(t.amount)}</td></tr>`;
   }).join("");
@@ -149,6 +149,24 @@ async function refresh() {
   $("pendingSec").hidden = pending.length === 0;
   $("pending").innerHTML = pending.map((p) =>
     `<div class="empty"><b>${esc(p.filename)}</b> (${esc(p.status)}): ${esc(p.detail)}</div>`).join("");
+}
+
+function categorySelect(id) {
+  const opts = CATEGORIES.filter((c) => c !== "Uncategorized")
+    .map((c) => `<option>${esc(c)}</option>`).join("");
+  return `<select aria-label="Set category" onchange="recategorize(${id}, this.value)">
+    <option value="">Uncategorized: choose…</option>${opts}</select>`;
+}
+
+async function recategorize(id, category) {
+  if (!category) return;
+  try {
+    await api(`/api/transactions/${id}/category`, {
+      method: "PATCH", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ category }),
+    });
+    await refresh();
+  } catch (err) { $("uploadMsg").className = "msg err"; $("uploadMsg").textContent = err.message; }
 }
 
 function renderReview(item) {

@@ -13,13 +13,19 @@ from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .categorize import CATEGORIES
+from pydantic import BaseModel
+
+from .categorize import CATEGORIES, learn_rule
 from .db import ReviewItem, Transaction, Upload, make_engine, make_session_factory
 from .extract.base import ExtractionError, Extractor
 from .pipeline import process_upload
 from .review import Correction, ReviewError, apply_correction, dismiss
 
 STATIC = Path(__file__).parent / "static"
+
+
+class CategoryChange(BaseModel):
+    category: str
 
 
 class MissingKeyExtractor:
@@ -93,6 +99,18 @@ def create_app(extractor: Optional[Extractor] = None, db_url: Optional[str] = No
             }
             for t in rows
         ]
+
+    @app.patch("/api/transactions/{tx_id}/category")
+    def recategorize(tx_id: int, body: CategoryChange, session: Session = Depends(get_session)):
+        if body.category not in CATEGORIES:
+            raise HTTPException(422, f"unknown category: {body.category}")
+        tx = session.get(Transaction, tx_id)
+        if not tx:
+            raise HTTPException(404, "transaction not found")
+        tx.category, tx.category_source = body.category, "user"
+        learn_rule(session, tx.merchant, body.category)
+        session.commit()
+        return {"id": tx.id, "category": tx.category}
 
     @app.get("/api/review")
     def review_queue(session: Session = Depends(get_session)):

@@ -66,6 +66,31 @@ def test_review_flow_fix_amount_and_learn_rule():
     assert newest["category"] == "Food" and newest["category_source"] == "rule"
 
 
+def test_recategorize_from_ledger_teaches_rule():
+    c = client(MockExtractor(default=make_tx(merchant="Ramesh Tea Stall")))
+    tx_id = post(c, "a.png", b"one")["transaction_id"]
+    assert c.get("/api/transactions").json()[0]["category"] == "Uncategorized"
+
+    r = c.patch(f"/api/transactions/{tx_id}/category", json={"category": "Food"})
+    assert r.status_code == 200
+    assert c.get("/api/transactions").json()[0]["category_source"] == "user"
+
+    c.app.state.extractor = MockExtractor(
+        default=make_tx(merchant="Ramesh Tea Stall", ref="UPI777",
+                        when=datetime(2026, 12, 10, 8, 0))
+    )
+    nxt = post(c, "b.png", b"two")
+    row = [t for t in c.get("/api/transactions").json() if t["id"] == nxt["transaction_id"]][0]
+    assert row["category"] == "Food" and row["category_source"] == "rule"
+
+
+def test_recategorize_rejects_unknown_category_and_missing_tx():
+    c = client(MockExtractor(default=make_tx()))
+    tx_id = post(c, "a.png", b"one")["transaction_id"]
+    assert c.patch(f"/api/transactions/{tx_id}/category", json={"category": "Spaceships"}).status_code == 422
+    assert c.patch("/api/transactions/999/category", json={"category": "Food"}).status_code == 404
+
+
 def test_resolve_with_invalid_amount_is_422():
     c = client(MockExtractor(default=make_tx(conf=0.4)))
     post(c, "blur.png", b"blur")
