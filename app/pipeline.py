@@ -51,7 +51,10 @@ def process_upload(
 
     digest = content_hash(data)
     existing = session.scalars(select(Upload).where(Upload.content_hash == digest)).first()
-    if existing and existing.status != "pending":
+    # pending (API outage) and failed (bad model output) uploads may be retried
+    # by uploading the same image again; the model is non-deterministic, so a
+    # second attempt can succeed. Everything else is final.
+    if existing and existing.status not in ("pending", "failed"):
         return Outcome(existing.id, "already_processed", existing.detail or "")
     upload = existing or Upload(content_hash=digest, filename=filename)
     if not existing:

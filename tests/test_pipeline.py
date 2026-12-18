@@ -77,6 +77,28 @@ def test_api_outage_leaves_upload_pending_and_retry_succeeds(session):
     assert count(session, Transaction) == 1
 
 
+def test_failed_upload_can_be_retried_with_same_image(session):
+    bad = MockExtractor(default=ExtractionError("model did not return valid JSON"))
+    assert process_upload(session, bad, b"flaky", "a.png").status == "failed"
+
+    good = MockExtractor(default=make_tx())
+    out = process_upload(session, good, b"flaky", "a.png")
+    assert out.status == "accepted"
+    assert count(session, Upload) == 1
+
+
+def test_dismissed_upload_is_not_reprocessed(session):
+    from app.review import dismiss
+
+    ex = MockExtractor(default=make_tx(conf=0.4))
+    out = process_upload(session, ex, b"junk", "j.png")
+    dismiss(session, session.get(ReviewItem, out.review_id))
+
+    again = process_upload(session, ex, b"junk", "j.png")
+    assert again.status == "already_processed"
+    assert len(ex.calls) == 1
+
+
 def test_empty_upload_rejected(session):
     import pytest
 
