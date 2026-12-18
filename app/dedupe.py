@@ -1,0 +1,69 @@
+"""Dedupe stage: detect the same payment reported by more than one app.
+
+Order of evidence:
+1. Same UPI reference id (strong).
+2. Same amount + same normalized merchant within a short time window, seen in
+   a *different* app (heuristic; two apps rarely log identical payments twice
+   unless it is the same payment).
+"""
+from __future__ import annotations
+
+import re
+from datetime import datetime, timedelta
+from decimal import Decimal
+from typing import Optional
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from .db import Transaction
+
+TIME_WINDOW = timedelta(minutes=5)
+
+_NOISE = re.compile(r"[^a-z0-9 ]+")
+
+
+def normalize_merchant(name: str) -> str:
+    return " ".join(_NOISE.sub(" ", name.lower()).split())
+
+
+def find_duplicate(
+    session: Session,
+    *,
+    amount: Decimal,
+    occurred_at: datetime,
+    merchant: str,
+    app: Optional[str],
+    reference_id: Optional[str],
+) -> Optional[Transaction]:
+    if reference_id:
+        match = session.scalars(
+            select(Transaction).where(Transaction.reference_id == reference_id)
+        ).first()
+        if match:
+            return match
+
+    lo, hi = occurred_at - TIME_WINDOW, occurred_at + TIME_WINDOW
+    candidates = session.scalars(
+        select(Transaction).where(
+            Transaction.amount == amount,
+            Transaction.occurred_at >= lo,
+            Transaction.occurred_at <= hi,
+        )
+    ).all()
+    wanted = normalize_merchant(merchant)
+    for c in candidates:
+        if normalize_merchant(c.merchant) != wanted:
+            continue
+        # Heuristic match only counts across different apps; two identical
+        # payments in the same app within minutes are genuine repeats.
+        if app and c.app and app != c.app:
+            return c
+    return None
+
+
+def merge_seen_in(existing: Transaction, app: Optional[str]) -> None:
+    apps = set(filter(None, (existing.seen_in or existing.app or "").split(",")))
+    if app:
+        apps.add(app)
+    existing.seen_in = ",".join(sorted(apps))
