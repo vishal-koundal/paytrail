@@ -1,0 +1,137 @@
+"""Orchestrates ingest -> extract -> validate -> dedupe -> categorize -> store.
+
+Each stage lives in its own module; this file only wires them together and
+decides what happens on failure. Nothing is swallowed: every outcome is
+recorded on the Upload row with a reason.
+"""
+from __future__ import annotations
+
+import hashlib
+from dataclasses import dataclass
+from typing import Optional
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from .categorize import LLMClassifier, categorize, seed_rules
+from .db import ReviewItem, Transaction, Upload
+from .dedupe import find_duplicate, merge_seen_in
+from .extract.base import ExtractionError, Extractor
+from .validate import validate
+
+MAX_IMAGE_BYTES = 10 * 1024 * 1024
+
+
+@dataclass
+class Outcome:
+    upload_id: int
+    # accepted | merged | needs_review | failed | pending | already_processed
+    status: str
+    detail: str = ""
+    transaction_id: Optional[int] = None
+    review_id: Optional[int] = None
+
+
+def content_hash(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def process_upload(
+    session: Session,
+    extractor: Extractor,
+    data: bytes,
+    filename: str,
+    llm: Optional[LLMClassifier] = None,
+) -> Outcome:
+    # --- ingest (idempotent on content hash) ---
+    if not data:
+        raise ValueError("empty upload")
+    if len(data) > MAX_IMAGE_BYTES:
+        raise ValueError("image is larger than 10 MB")
+
+    digest = content_hash(data)
+    existing = session.scalars(select(Upload).where(Upload.content_hash == digest)).first()
+    if existing and existing.status != "pending":
+        return Outcome(existing.id, "already_processed", existing.detail or "")
+    upload = existing or Upload(content_hash=digest, filename=filename)
+    if not existing:
+        session.add(upload)
+        session.flush()
+    seed_rules(session)
+
+    # --- extract ---
+    try:
+        extracted = extractor.extract(data, filename)
+    except ExtractionError as exc:
+        upload.status = "pending" if exc.retryable else "failed"
+        upload.detail = str(exc)
+        session.commit()
+        return Outcome(upload.id, upload.status, upload.detail)
+
+    # --- validate ---
+    result = validate(extracted)
+    if result.needs_review:
+        upload.status = "needs_review"
+        upload.detail = result.reason()
+        item = ReviewItem(
+            upload_id=upload.id,
+            reason=result.reason(),
+            payload_json=extracted.model_dump_json(),
+        )
+        session.add(item)
+        session.commit()
+        return Outcome(upload.id, "needs_review", upload.detail, review_id=item.id)
+
+    return store_validated(session, upload, extracted, llm=llm)
+
+
+def store_validated(session: Session, upload: Upload, extracted, llm=None) -> Outcome:
+    """Dedupe, categorize and store an already-validated extraction."""
+    amount = extracted.amount.value
+    when = extracted.occurred_at.value.replace(tzinfo=None)
+    merchant = extracted.merchant.value.strip()
+    app = extracted.app.value
+    ref = extracted.reference_id.value
+
+    # --- dedupe ---
+    dup = find_duplicate(
+        session,
+        amount=amount,
+        occurred_at=when,
+        merchant=merchant,
+        app=app,
+        reference_id=ref,
+    )
+    if dup:
+        merge_seen_in(dup, app)
+        upload.status = "accepted"
+        upload.detail = f"merged into transaction {dup.id}"
+        session.commit()
+        return Outcome(upload.id, "merged", upload.detail, transaction_id=dup.id)
+
+    # --- categorize ---
+    category, source = categorize(session, merchant, llm=llm)
+
+    # --- store ---
+    confidence = min(
+        f.confidence
+        for f in (extracted.amount, extracted.occurred_at, extracted.merchant, extracted.status)
+    )
+    tx = Transaction(
+        upload_id=upload.id,
+        amount=amount,
+        occurred_at=when,
+        merchant=merchant,
+        category=category,
+        category_source=source,
+        app=app,
+        reference_id=ref,
+        status=extracted.status.value.value,
+        confidence=confidence,
+        seen_in=app,
+    )
+    session.add(tx)
+    upload.status = "accepted"
+    upload.detail = ""
+    session.commit()
+    return Outcome(upload.id, "accepted", transaction_id=tx.id)
