@@ -18,11 +18,26 @@ Design: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). How AI was used: [AI_USAGE
 ## Run
 ```bash
 pip install -r requirements.txt
-export ANTHROPIC_API_KEY=sk-ant-...      # without it, uploads stay "pending" and are never lost
+
+# Option A: Claude (Anthropic API)
+export ANTHROPIC_API_KEY=sk-ant-...
+# Option B: OpenRouter, works with free models
+export OPENROUTER_API_KEY=sk-or-...
+
 uvicorn app.main:app --reload            # open http://localhost:8000
-pytest -q                                # tests use a mock extractor, no API key needed
+pytest -q                                # tests use mocks, no API key needed
 ```
-Optional: `PAYTRAIL_MODEL` (default `claude-sonnet-5-5`), `PAYTRAIL_DB` (default `sqlite:///paytrail.db`).
+With no key set, uploads stay "pending" and are never lost; add a key and upload again to retry.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `PAYTRAIL_PROVIDER` | auto | `claude` or `openrouter`. Auto picks Anthropic if its key is set, else OpenRouter |
+| `PAYTRAIL_MODEL` | `claude-sonnet-5-5` | Claude model |
+| `PAYTRAIL_OPENROUTER_MODEL` | `openrouter/free` | OpenRouter model id. The default router picks a random free vision model |
+| `PAYTRAIL_DB` | `sqlite:///paytrail.db` | Database URL |
+
+**Privacy note:** screenshots contain payment details. Free OpenRouter models may be logged or used for
+training by their providers; check the model's policy before uploading real data, or crop and redact.
 
 ## API
 | Method | Path | Purpose |
@@ -38,5 +53,6 @@ Optional: `PAYTRAIL_MODEL` (default `claude-sonnet-5-5`), `PAYTRAIL_DB` (default
 
 ## Known limitations
 - Extraction quality on real screenshots is not yet measured; the prompt and thresholds are untuned.
+- Free OpenRouter models vary per call (the router picks randomly) and can be rate limited; expect more items in the review queue than with a strong paid model.
 - Cross-app dedupe is a heuristic (same amount and merchant within 5 minutes, different app).
 - Single user, no authentication, INR only, SQLite.

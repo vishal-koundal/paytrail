@@ -6,7 +6,8 @@ A living record of how AI was used to build PayTrail. Entries describe what actu
 | Tool / model | Used for |
 |---|---|
 | Claude Code, model `claude-sonnet-5-5` (Anthropic) | Project selection, architecture draft, all application code, tests, docs, commits |
-| Claude vision API (`claude-sonnet-5-5`, configurable via `PAYTRAIL_MODEL`) | Runtime feature: reading payment screenshots (called from `app/extract/claude.py`) |
+| Claude vision API (`claude-sonnet-5-5`, configurable via `PAYTRAIL_MODEL`) | Runtime feature: reading payment screenshots (`app/extract/claude.py`) |
+| OpenRouter (`openrouter/free` by default, configurable) | Alternative runtime provider so the app can run on free models (`app/extract/openrouter.py`) |
 
 MCP servers / tool integrations: **none configured for this project.** The assistant config is
 `CLAUDE.md` (context and architecture rules) and `.claude/settings.json` (command permissions only).
@@ -43,7 +44,10 @@ Found by reviewing the output, not by the tests, which all passed first time:
 3. **Dead end in the UI.** The first dashboard showed `Uncategorized` rows with no way to fix them,
    which broke the "learn from corrections" loop. Added `PATCH /api/transactions/{id}/category`
    and an inline dropdown, with tests.
-4. **Not yet verified:** the Claude extractor has only been tested against a fake client. Its prompt
+4. **Provider crash on misconfiguration.** While adding the OpenRouter extractor, I noticed that forcing
+   `PAYTRAIL_PROVIDER=openrouter` without a key would raise at import time and stop the whole app. Now it
+   falls back to pending mode with a clear message, with a test.
+5. **Not yet verified:** the Claude extractor has only been tested against a fake client. Its prompt
    and the confidence values the model returns have not yet been checked on real screenshots.
    _TODO (Vishal): run it on real GPay / PhonePe / Paytm screenshots and record what went wrong._
 
