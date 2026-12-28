@@ -111,10 +111,10 @@ async function api(path, opts) {
   return body;
 }
 
+// Safe in both element text and quoted attributes. Extracted text is untrusted.
+const ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 function esc(s) {
-  const d = document.createElement("div");
-  d.textContent = s == null ? "" : String(s);
-  return d.innerHTML;
+  return s == null ? "" : String(s).replace(/[&<>"']/g, (ch) => ESCAPES[ch]);
 }
 
 async function refresh() {
