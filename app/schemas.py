@@ -53,6 +53,8 @@ class ExtractedTransaction(BaseModel):
     occurred_at: Scored[datetime] = Field(default_factory=Scored)
     merchant: Scored[str] = Field(default_factory=Scored)
     status: Scored[PaymentStatus] = Field(default_factory=Scored)
+    # Brand names visible on the screen: the evidence that `app` is checked against.
+    brands: Scored[str] = Field(default_factory=Scored)
     app: Scored[str] = Field(default_factory=Scored)
     reference_id: Scored[str] = Field(default_factory=Scored)
     # The model's suggestion, used only when no rule matches the merchant.

@@ -19,6 +19,7 @@ def make_tx(
     when=datetime(2026, 12, 16, 9, 30),
     merchant="Swiggy",
     app="gpay",
+    brands=None,  # defaults to the app's own name
     ref="UPI123",
     status=PaymentStatus.SUCCESS,
     conf=0.95,
@@ -28,6 +29,7 @@ def make_tx(
         occurred_at=Scored[datetime](value=when, confidence=conf),
         merchant=Scored[str](value=merchant, confidence=conf),
         status=Scored[PaymentStatus](value=status, confidence=conf),
+        brands=Scored[str](value=app if brands is None else brands, confidence=conf),
         app=Scored[str](value=app, confidence=conf),
         reference_id=Scored[str](value=ref, confidence=conf),
     )

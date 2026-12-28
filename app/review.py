@@ -58,6 +58,8 @@ def apply_correction(session: Session, item: ReviewItem, fix: Correction) -> Out
 
     if fix.app is not None:
         tx.app = Scored[str](value=fix.app, confidence=1.0)
+        # The reviewer's word replaces the evidence from the screen.
+        tx.brands = Scored[str](value=fix.app, confidence=1.0)
 
     # A human looking at the item vouches for fields they did not change,
     # unless the extractor found nothing there (that stays an error).

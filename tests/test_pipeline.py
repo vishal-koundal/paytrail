@@ -168,3 +168,19 @@ def test_model_category_is_dropped_when_reviewer_changes_the_merchant(session):
     item = session.get(ReviewItem, out.review_id)
     done = apply_correction(session, item, Correction(merchant="Blue Tyres"))
     assert session.get(Transaction, done.transaction_id).category == "Uncategorized"
+
+
+def test_familiar_app_is_not_believed_when_the_screen_names_another(session):
+    # A real Axis Bank screenshot was read as "gpay" with high confidence.
+    extractor = MockExtractor(default=make_tx(app="gpay", brands="AXIS BANK"))
+    out = process_upload(session, extractor, b"axis", "axis.jpg")
+    tx = session.get(Transaction, out.transaction_id)
+    assert out.status == "accepted"
+    assert tx.app is None and tx.seen_in is None
+
+
+def test_poorly_read_brands_do_not_support_an_app(session):
+    extracted = make_tx(app="gpay", brands="Google Pay")
+    extracted.brands.confidence = 0.4
+    out = process_upload(session, MockExtractor(default=extracted), b"blur", "blur.jpg")
+    assert session.get(Transaction, out.transaction_id).app is None

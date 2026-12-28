@@ -14,7 +14,7 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from .appnames import normalize_app
+from .appnames import normalize_app, shown_on_screen
 from .categorize import LLMClassifier, categorize, seed_rules
 from .db import ReviewItem, Transaction, Upload
 from .dedupe import find_duplicate, find_reference_conflict, merge_seen_in
@@ -149,9 +149,14 @@ def trusted_reference(extracted: ExtractedTransaction) -> Optional[str]:
 
 
 def trusted_app(extracted: ExtractedTransaction) -> Optional[str]:
-    """The app's normalized name, or None (unknown) if it was read too poorly."""
-    app = extracted.app
-    return normalize_app(app.value) if app.confidence >= CONFIDENCE_THRESHOLD else None
+    """The app's normalized name, or None (unknown) if it was read too poorly
+    or the brand names on the screen do not support it."""
+    app, brands = extracted.app, extracted.brands
+    if app.confidence < CONFIDENCE_THRESHOLD:
+        return None
+    name = normalize_app(app.value)
+    seen = brands.value if brands.confidence >= CONFIDENCE_THRESHOLD else None
+    return name if name and shown_on_screen(name, seen) else None
 
 
 def trusted_category(extracted: ExtractedTransaction) -> Optional[str]:

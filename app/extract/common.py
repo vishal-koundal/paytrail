@@ -19,6 +19,7 @@ Extract these fields and return ONLY a JSON object, with no prose and no code fe
   "occurred_at":  {"value": "<ISO 8601 datetime, e.g. 2026-12-16T09:30:00>", "confidence": <0..1>},
   "merchant":     {"value": "<payee name as shown>", "confidence": <0..1>},
   "status":       {"value": "success" | "failed" | "pending", "confidence": <0..1>},
+  "brands":       {"value": "<every app or bank name or logo on the screen, separated by ;>", "confidence": <0..1>},
   "app":          {"value": "<app the screenshot was taken in>", "confidence": <0..1>},
   "reference_id": {"value": "<UPI transaction / reference id>", "confidence": <0..1>},
   "category":     {"value": <CATEGORIES>, "confidence": <0..1>}
@@ -29,10 +30,14 @@ Rules:
 - Confidence reflects how clearly the field is visible: 0.9+ only if sharp and unambiguous,
   below 0.5 if blurry, cropped, or inferred.
 - The amount is what was paid, not a balance, cashback or fee.
-- app is the app whose screen this is, judged by its logo, name or layout. Use "gpay", "phonepe" or "paytm" for
-  those three. For any other app, such as a bank's own app, use its name as shown (for example "HDFC Bank").
-  A bank named only as the account that paid or received the money is not the app. A UPI logo does not
-  identify the app either. If nothing identifies the app, use null; do not assume Google Pay.
+- brands lists only names and logos you can actually see, copied as shown. Leave out UPI itself, the payee, and
+  anything that appears only inside a UPI ID (such as "@hdfcbank"). Use null if there are none.
+- app is the app whose screen this is. Choose it from brands, never from colours or layout:
+  - If Google Pay, PhonePe or Paytm is in brands, use "gpay", "phonepe" or "paytm". A bank logo beside it is only
+    its banking partner.
+  - Otherwise, if a bank or another app is in brands, use that name (for example "HDFC Bank"), even when its logo
+    is next to the UPI logo. A bank named only in the text of the paying or receiving account is not the app.
+  - Otherwise use null. Do not assume Google Pay.
 - category is the kind of spending, judged from the merchant name and any note shown. Use null when they do not
   tell you, for example when the payee is a person. It is always inferred, so here confidence means how sure you
   are of the category: 0.9 for a well-known brand or a clear word like "restaurant", below 0.5 for a guess.

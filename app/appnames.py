@@ -16,6 +16,13 @@ _ALIASES = {
     "phone pe": "phonepe",
     "paytm": "paytm",
 }
+# What must be visible on screen before one of the big apps is believed. Models
+# tend to answer with a familiar app even when the screen shows another name.
+_EVIDENCE = {
+    "gpay": ("gpay", "google"),
+    "phonepe": ("phonepe",),
+    "paytm": ("paytm",),
+}
 _UNKNOWN = {"", "other", "unknown", "none", "null", "n/a"}
 MAX_LENGTH = 50
 
@@ -27,6 +34,17 @@ def normalize_app(name: Optional[str]) -> Optional[str]:
     if key in _UNKNOWN:
         return None
     return _ALIASES.get(key, clean)
+
+
+def shown_on_screen(app: str, brands: Optional[str]) -> bool:
+    """Whether the brand names read from the screen support this normalized app name.
+
+    Only the big apps are checked: they are the ones a model falls back to.
+    """
+    if app not in _EVIDENCE:
+        return True
+    seen = "".join((brands or "").lower().split())
+    return any(word in seen for word in _EVIDENCE[app])
 
 
 def same_app(a: str, b: str) -> bool:
