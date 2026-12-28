@@ -140,3 +140,30 @@ def test_reviewer_can_correct_the_status(status):
     assert r.status_code == 200
     assert len(c.get("/api/transactions").json()) == 1
     assert c.get("/api/review").json() == []
+
+
+def test_bank_app_is_kept_and_unsure_app_is_unknown():
+    c = client(MockExtractor(default=make_tx(app="HDFC Bank")))
+    post(c, "a.png", b"one")
+    assert c.get("/api/transactions").json()[0]["seen_in"] == "HDFC Bank"
+
+    unsure = make_tx(app="gpay", ref="UPI2", amount="10", when=datetime(2026, 12, 1))
+    unsure.app.confidence = 0.4
+    c.app.state.extractor = MockExtractor(default=unsure)
+    assert post(c, "b.png", b"two")["status"] == "accepted"
+    assert c.get("/api/transactions").json()[1]["seen_in"] is None
+
+
+def test_app_can_be_corrected_in_ledger_and_review():
+    c = client(MockExtractor(default=make_tx(app="gpay")))
+    tx_id = post(c, "a.png", b"one")["transaction_id"]
+    url = f"/api/transactions/{tx_id}/app"
+    assert c.patch(url, json={"app": "Axis Mobile"}).status_code == 200
+    assert c.get("/api/transactions").json()[0]["seen_in"] == "Axis Mobile"
+    assert c.patch(url, json={"app": "  "}).status_code == 422
+    assert c.patch("/api/transactions/999/app", json={"app": "GPay"}).status_code == 404
+
+    c.app.state.extractor = MockExtractor(default=make_tx(conf=0.4, ref="UPI2", amount="10"))
+    item = post(c, "b.png", b"two")["review_id"]
+    c.post(f"/api/review/{item}/resolve", json={"app": "Google Pay"})
+    assert {t["seen_in"] for t in c.get("/api/transactions").json()} == {"Axis Mobile", "gpay"}

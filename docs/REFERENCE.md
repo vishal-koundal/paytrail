@@ -17,6 +17,7 @@ The provider is chosen when the app starts, so restart it after changing a key.
 | POST | `/api/uploads` | Upload one or more screenshots |
 | GET | `/api/transactions` | The ledger |
 | PATCH | `/api/transactions/{id}/category` | Recategorize and teach a rule |
+| PATCH | `/api/transactions/{id}/app` | Correct the app a payment was seen in |
 | GET | `/api/review` | Items waiting for review |
 | POST | `/api/review/{id}/resolve` | Fix an item and add it to the ledger |
 | POST | `/api/review/{id}/dismiss` | Discard an item for good |

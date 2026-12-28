@@ -14,6 +14,7 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from .appnames import normalize_app
 from .categorize import LLMClassifier, categorize, seed_rules
 from .db import ReviewItem, Transaction, Upload
 from .dedupe import find_duplicate, find_reference_conflict, merge_seen_in
@@ -147,6 +148,12 @@ def trusted_reference(extracted: ExtractedTransaction) -> Optional[str]:
     return ref.value if ref.confidence >= CONFIDENCE_THRESHOLD else None
 
 
+def trusted_app(extracted: ExtractedTransaction) -> Optional[str]:
+    """The app's normalized name, or None (unknown) if it was read too poorly."""
+    app = extracted.app
+    return normalize_app(app.value) if app.confidence >= CONFIDENCE_THRESHOLD else None
+
+
 def queue_for_review(
     session: Session, upload: Upload, extracted: ExtractedTransaction, reason: str
 ) -> Outcome:
@@ -165,7 +172,7 @@ def store_validated(session: Session, upload: Upload, extracted, llm=None) -> Ou
     amount = extracted.amount.value
     when = extracted.occurred_at.value.replace(tzinfo=None)
     merchant = extracted.merchant.value.strip()
-    app = extracted.app.value
+    app = trusted_app(extracted)
     ref = trusted_reference(extracted)
 
     # --- dedupe ---

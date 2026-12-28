@@ -17,6 +17,7 @@ from typing import Optional
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from .appnames import same_app
 from .db import Transaction
 
 TIME_WINDOW = timedelta(minutes=5)
@@ -74,7 +75,7 @@ def find_duplicate(
             continue
         # Heuristic match only counts across different apps; two identical
         # payments in the same app within minutes are genuine repeats.
-        if app and c.app and app != c.app:
+        if app and c.app and not same_app(app, c.app):
             return c
     return None
 
@@ -95,6 +96,6 @@ def find_reference_conflict(
 
 def merge_seen_in(existing: Transaction, app: Optional[str]) -> None:
     apps = set(filter(None, (existing.seen_in or existing.app or "").split(",")))
-    if app:
+    if app and not any(same_app(app, a) for a in apps):
         apps.add(app)
     existing.seen_in = ",".join(sorted(apps))

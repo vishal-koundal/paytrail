@@ -3,7 +3,7 @@ from decimal import Decimal
 
 from app.categorize import UNCATEGORIZED, categorize, learn_rule, seed_rules
 from app.db import Rule, Transaction, Upload
-from app.dedupe import find_duplicate, find_reference_conflict, normalize_merchant
+from app.dedupe import find_duplicate, find_reference_conflict, merge_seen_in, normalize_merchant
 
 T0 = datetime(2026, 12, 16, 9, 30)
 
@@ -62,6 +62,15 @@ def test_same_reference_id_with_other_amount_is_a_conflict(session):
 def test_cross_app_same_payment_is_duplicate(session):
     tx = add_tx(session, reference_id=None)
     assert probe(session, occurred_at=T0 + timedelta(minutes=2)).id == tx.id
+
+
+def test_bank_app_and_upi_app_are_merged_and_both_listed(session):
+    tx = add_tx(session, app="HDFC Bank", seen_in="HDFC Bank", reference_id=None)
+    assert probe(session, app="hdfc bank") is None  # the same app, a real repeat
+    assert probe(session, app="gpay").id == tx.id
+    merge_seen_in(tx, "hdfc bank")
+    merge_seen_in(tx, "gpay")
+    assert tx.seen_in == "HDFC Bank,gpay"
 
 
 def test_same_app_repeat_is_not_duplicate(session):

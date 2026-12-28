@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from pydantic import BaseModel
 
+from .appnames import normalize_app
 from .categorize import CATEGORIES, learn_rule
 from .db import ReviewItem, Transaction, Upload, make_engine, make_session_factory
 from .extract.base import ExtractionError, Extractor
@@ -26,6 +27,10 @@ STATIC = Path(__file__).parent / "static"
 
 class CategoryChange(BaseModel):
     category: str
+
+
+class AppChange(BaseModel):
+    app: str
 
 
 class MissingKeyExtractor:
@@ -139,6 +144,20 @@ def create_app(extractor: Optional[Extractor] = None, db_url: Optional[str] = No
         learn_rule(session, tx.merchant, body.category)
         session.commit()
         return {"id": tx.id, "category": tx.category}
+
+    @app.patch("/api/transactions/{tx_id}/app")
+    def change_app(tx_id: int, body: AppChange, session: Session = Depends(get_session)):
+        tx = session.get(Transaction, tx_id)
+        if not tx:
+            raise HTTPException(404, "transaction not found")
+        if "," in (tx.seen_in or ""):
+            raise HTTPException(422, "this payment was seen in several apps")
+        name = normalize_app(body.app)
+        if not name:
+            raise HTTPException(422, "enter the name of the app")
+        tx.app = tx.seen_in = name
+        session.commit()
+        return {"id": tx.id, "seen_in": tx.seen_in}
 
     @app.get("/api/review")
     def review_queue(session: Session = Depends(get_session)):

@@ -19,7 +19,7 @@ Extract these fields and return ONLY a JSON object, with no prose and no code fe
   "occurred_at":  {"value": "<ISO 8601 datetime, e.g. 2026-12-16T09:30:00>", "confidence": <0..1>},
   "merchant":     {"value": "<payee name as shown>", "confidence": <0..1>},
   "status":       {"value": "success" | "failed" | "pending", "confidence": <0..1>},
-  "app":          {"value": "gpay" | "phonepe" | "paytm" | "other", "confidence": <0..1>},
+  "app":          {"value": "<app the screenshot was taken in>", "confidence": <0..1>},
   "reference_id": {"value": "<UPI transaction / reference id>", "confidence": <0..1>}
 }
 
@@ -28,6 +28,10 @@ Rules:
 - Confidence reflects how clearly the field is visible: 0.9+ only if sharp and unambiguous,
   below 0.5 if blurry, cropped, or inferred.
 - The amount is what was paid, not a balance, cashback or fee.
+- app is the app whose screen this is, judged by its logo, name or layout. Use "gpay", "phonepe" or "paytm" for
+  those three. For any other app, such as a bank's own app, use its name as shown (for example "HDFC Bank").
+  A bank named only as the account that paid or received the money is not the app. A UPI logo does not
+  identify the app either. If nothing identifies the app, use null; do not assume Google Pay.
 - If the image is not a payment screenshot, return null for every value with confidence 0.
 """
 
