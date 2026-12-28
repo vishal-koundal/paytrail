@@ -154,6 +154,11 @@ def trusted_app(extracted: ExtractedTransaction) -> Optional[str]:
     return normalize_app(app.value) if app.confidence >= CONFIDENCE_THRESHOLD else None
 
 
+def trusted_category(extracted: ExtractedTransaction) -> Optional[str]:
+    category = extracted.category
+    return category.value if category.confidence >= CONFIDENCE_THRESHOLD else None
+
+
 def queue_for_review(
     session: Session, upload: Upload, extracted: ExtractedTransaction, reason: str
 ) -> Outcome:
@@ -192,7 +197,11 @@ def store_validated(session: Session, upload: Upload, extracted, llm=None) -> Ou
         return Outcome(upload.id, "merged", upload.detail, transaction_id=dup.id)
 
     # --- categorize ---
-    category, source = categorize(session, merchant, llm=llm)
+    # Rules first. The fallback is the suggestion read with the screenshot, so it
+    # needs no second model call; categorize() rejects unknown categories.
+    category, source = categorize(
+        session, merchant, llm=llm or (lambda _merchant: trusted_category(extracted))
+    )
 
     # --- store ---
     confidence = min(

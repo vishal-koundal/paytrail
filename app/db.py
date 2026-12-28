@@ -86,7 +86,7 @@ class Rule(Base):
     __tablename__ = "rules"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    # Lowercased substring matched against the normalized merchant name.
+    # Normalized words matched against the normalized merchant name.
     merchant_pattern: Mapped[str] = mapped_column(String(200), unique=True)
     category: Mapped[str] = mapped_column(String(50))
     created_from_correction: Mapped[bool] = mapped_column(Boolean, default=False)

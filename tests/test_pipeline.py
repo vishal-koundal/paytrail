@@ -128,3 +128,43 @@ def test_same_reference_with_other_amount_is_reviewed_then_kept(session):
     # A human confirming the amount keeps both payments.
     done = apply_correction(session, session.get(ReviewItem, out.review_id), Correction())
     assert done.status == "accepted" and count(session, Transaction) == 2
+
+
+def suggest(tx, category, confidence=0.9):
+    tx.category.value, tx.category.confidence = category, confidence
+    return tx
+
+
+def stored_category(session, tx):
+    out = process_upload(session, MockExtractor(default=tx), b"img", "a.png")
+    row = session.get(Transaction, out.transaction_id)
+    return row.category, row.category_source
+
+
+def test_model_category_is_used_and_marked_when_no_rule_matches(session):
+    tx = suggest(make_tx(merchant="Blue Tokai"), "Food")
+    assert stored_category(session, tx) == ("Food", "llm")
+
+
+def test_rule_beats_model_category(session):
+    assert stored_category(session, suggest(make_tx(merchant="Swiggy"), "Bills")) == ("Food", "rule")
+
+
+def test_unsure_model_category_is_ignored(session):
+    tx = suggest(make_tx(merchant="Blue Tokai"), "Food", confidence=0.4)
+    assert stored_category(session, tx) == ("Uncategorized", "none")
+
+
+def test_invented_model_category_is_ignored(session):
+    tx = suggest(make_tx(merchant="Blue Tokai"), "Spaceships")
+    assert stored_category(session, tx) == ("Uncategorized", "none")
+
+
+def test_model_category_is_dropped_when_reviewer_changes_the_merchant(session):
+    from app.review import Correction, apply_correction
+
+    tx = suggest(make_tx(merchant="Blue Tokai", conf=0.4), "Food")
+    out = process_upload(session, MockExtractor(default=tx), b"img", "a.png")
+    item = session.get(ReviewItem, out.review_id)
+    done = apply_correction(session, item, Correction(merchant="Blue Tyres"))
+    assert session.get(Transaction, done.transaction_id).category == "Uncategorized"

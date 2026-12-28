@@ -8,22 +8,9 @@ from sqlalchemy.orm import Session
 
 from .db import Rule
 from .dedupe import normalize_merchant
+from .schemas import CATEGORIES, UNCATEGORIZED
 
-UNCATEGORIZED = "Uncategorized"
-
-CATEGORIES = [
-    "Food",
-    "Groceries",
-    "Transport",
-    "Shopping",
-    "Bills",
-    "Entertainment",
-    "Health",
-    "Transfers",
-    UNCATEGORIZED,
-]
-
-# Seed rules: lowercase substring of the normalized merchant -> category.
+# Seed rules: words in the normalized merchant name -> category.
 SEED_RULES = {
     "swiggy": "Food",
     "zomato": "Food",
@@ -46,7 +33,24 @@ SEED_RULES = {
     "bookmyshow": "Entertainment",
     "apollo": "Health",
     "pharmacy": "Health",
+    "olacabs": "Transport",
+    "uberindia": "Transport",
+    "jiomart": "Groceries",
+    "jio mart": "Groceries",
+    "kirana": "Groceries",
+    "karyana": "Groceries",
+    "kiryana": "Groceries",
+    "general store": "Groceries",
+    "supermarket": "Groceries",
+    "restaurant": "Food",
+    "dhaba": "Food",
+    "medical store": "Health",
+    "hospital": "Health",
 }
+
+# Seed names this long may also start a longer word ("amazonpay"). Shorter ones
+# must match whole words, or "ola" would match "olay" and "metro" "metropolis".
+MIN_PREFIX_LENGTH = 6
 
 # An optional fallback classifier: merchant -> category or None.
 LLMClassifier = Callable[[str], Optional[str]]
@@ -58,6 +62,16 @@ def seed_rules(session: Session) -> None:
         if pattern not in existing:
             session.add(Rule(merchant_pattern=pattern, category=category))
     session.flush()
+
+
+def _matches(pattern: str, name: str) -> bool:
+    """Match whole words, never the middle of a word. Both are normalized."""
+    if not pattern:
+        return False
+    if f" {pattern} " in f" {name} ":
+        return True
+    may_be_prefix = pattern in SEED_RULES and len(pattern) >= MIN_PREFIX_LENGTH
+    return may_be_prefix and f" {pattern}" in f" {name}"
 
 
 def categorize(
@@ -72,7 +86,7 @@ def categorize(
     """
     name = normalize_merchant(merchant)
     rules = session.scalars(select(Rule)).all()
-    hits = [r for r in rules if r.merchant_pattern and r.merchant_pattern in name]
+    hits = [r for r in rules if _matches(r.merchant_pattern, name)]
     if hits:
         hits.sort(
             key=lambda r: (r.created_from_correction, len(r.merchant_pattern)),

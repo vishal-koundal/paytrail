@@ -18,6 +18,21 @@ T = TypeVar("T")
 CONFIDENCE_THRESHOLD = 0.75
 
 
+UNCATEGORIZED = "Uncategorized"
+
+CATEGORIES = [
+    "Food",
+    "Groceries",
+    "Transport",
+    "Shopping",
+    "Bills",
+    "Entertainment",
+    "Health",
+    "Transfers",
+    UNCATEGORIZED,
+]
+
+
 class Scored(BaseModel, Generic[T]):
     """A value paired with the extractor's confidence in it (0..1)."""
 
@@ -40,6 +55,8 @@ class ExtractedTransaction(BaseModel):
     status: Scored[PaymentStatus] = Field(default_factory=Scored)
     app: Scored[str] = Field(default_factory=Scored)
     reference_id: Scored[str] = Field(default_factory=Scored)
+    # The model's suggestion, used only when no rule matches the merchant.
+    category: Scored[str] = Field(default_factory=Scored)
 
 
 class ValidationResult(BaseModel):

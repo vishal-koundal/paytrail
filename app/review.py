@@ -49,6 +49,9 @@ def apply_correction(session: Session, item: ReviewItem, fix: Correction) -> Out
     if fix.occurred_at is not None:
         tx.occurred_at = Scored[datetime](value=fix.occurred_at, confidence=1.0)
     if fix.merchant is not None:
+        if fix.merchant != tx.merchant.value:
+            # The model's category was suggested for the wrong name.
+            tx.category = Scored[str]()
         tx.merchant = Scored[str](value=fix.merchant, confidence=1.0)
     if fix.status is not None:
         tx.status = Scored[PaymentStatus](value=fix.status, confidence=1.0)

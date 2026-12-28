@@ -6,7 +6,7 @@ import re
 
 from pydantic import ValidationError
 
-from ..schemas import ExtractedTransaction
+from ..schemas import CATEGORIES, UNCATEGORIZED, ExtractedTransaction
 from .base import ExtractionError
 
 PROMPT = """You are reading a screenshot of a UPI payment confirmation or a payment-history entry
@@ -20,7 +20,8 @@ Extract these fields and return ONLY a JSON object, with no prose and no code fe
   "merchant":     {"value": "<payee name as shown>", "confidence": <0..1>},
   "status":       {"value": "success" | "failed" | "pending", "confidence": <0..1>},
   "app":          {"value": "<app the screenshot was taken in>", "confidence": <0..1>},
-  "reference_id": {"value": "<UPI transaction / reference id>", "confidence": <0..1>}
+  "reference_id": {"value": "<UPI transaction / reference id>", "confidence": <0..1>},
+  "category":     {"value": <CATEGORIES>, "confidence": <0..1>}
 }
 
 Rules:
@@ -32,8 +33,11 @@ Rules:
   those three. For any other app, such as a bank's own app, use its name as shown (for example "HDFC Bank").
   A bank named only as the account that paid or received the money is not the app. A UPI logo does not
   identify the app either. If nothing identifies the app, use null; do not assume Google Pay.
+- category is the kind of spending, judged from the merchant name and any note shown. Use null when they do not
+  tell you, for example when the payee is a person. It is always inferred, so here confidence means how sure you
+  are of the category: 0.9 for a well-known brand or a clear word like "restaurant", below 0.5 for a guess.
 - If the image is not a payment screenshot, return null for every value with confidence 0.
-"""
+""".replace("<CATEGORIES>", " | ".join(f'"{c}"' for c in CATEGORIES if c != UNCATEGORIZED))
 
 _FENCE = re.compile(r"^```(?:json)?\s*|\s*```$", re.MULTILINE)
 

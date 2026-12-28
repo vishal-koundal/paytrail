@@ -21,7 +21,7 @@ Upload -> Ingest -> Extract -> Validate -> Dedupe -> Categorize -> Store -> Dash
 | Extract | Vision LLM returns structured fields (amount, date/time, merchant, status, app, reference id) with per-field confidence |
 | Validate | Schema check, sanity rules (amount > 0, date not in the future in Indian time, payment succeeded), confidence threshold |
 | Dedupe | Match by a confidently read reference id with the same amount, else by (amount, merchant, time window) across apps. Same reference with a different amount goes to review |
-| Categorize | Rules first (merchant -> category), with an LLM fallback flagged as `source=llm` (supported in code, not connected in the app yet) |
+| Categorize | Rules first (merchant -> category), with an LLM fallback flagged as `source=llm`. The suggestion is read together with the screenshot and used only when no rule matches |
 | Store | SQLite: transactions, uploads, review items, rules |
 | Review queue | Low-confidence or conflicting items wait for a one-click human fix |
 | Learning | A correction creates or updates a merchant rule |

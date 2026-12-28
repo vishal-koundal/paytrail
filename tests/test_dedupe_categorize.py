@@ -1,6 +1,8 @@
 from datetime import datetime, timedelta
 from decimal import Decimal
 
+import pytest
+
 from app.categorize import UNCATEGORIZED, categorize, learn_rule, seed_rules
 from app.db import Rule, Transaction, Upload
 from app.dedupe import find_duplicate, find_reference_conflict, merge_seen_in, normalize_merchant
@@ -144,3 +146,28 @@ def test_names_without_letters_never_match(session):
     session.add(Rule(merchant_pattern="", category="Health", created_from_correction=True))
     session.flush()
     assert categorize(session, "Total Stranger") == (UNCATEGORIZED, "none")
+
+
+@pytest.mark.parametrize(
+    "merchant,expected",
+    [
+        ("Ola", "Transport"),
+        ("Ola Cabs", "Transport"),
+        ("Motorola Store", UNCATEGORIZED),
+        ("Coca Cola Depot", UNCATEGORIZED),
+        ("Metropolis Labs", UNCATEGORIZED),
+        ("AMAZONPAY", "Shopping"),
+        ("Jio Recharge", "Bills"),
+        ("Jio Mart", "Groceries"),
+        ("Sharma Karyana Store", "Groceries"),
+    ],
+)
+def test_seed_rules_match_words_not_fragments(session, merchant, expected):
+    seed_rules(session)
+    assert categorize(session, merchant)[0] == expected
+
+
+def test_learned_rule_does_not_match_a_longer_name(session):
+    learn_rule(session, "Ram", "Transfers")
+    assert categorize(session, "Ram Kumar") == ("Transfers", "rule")
+    assert categorize(session, "Ramesh Tea Stall") == (UNCATEGORIZED, "none")
