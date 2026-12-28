@@ -61,9 +61,11 @@ def validate(
     if merchant is not None and not merchant.strip():
         errors.append("missing merchant")
 
-    # A failed payment never moved money; keep it out of the ledger by
-    # flagging it rather than silently counting it as spending.
+    # Only a successful payment moved money. Flag anything else rather than
+    # silently counting it as spending.
     if tx.status.value == PaymentStatus.FAILED:
         errors.append("payment failed; not counted as spending")
+    elif tx.status.value == PaymentStatus.PENDING:
+        errors.append("payment pending; not counted as spending")
 
     return ValidationResult(ok=not (errors or low), errors=errors, low_confidence=low)

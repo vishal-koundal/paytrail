@@ -68,3 +68,11 @@ def test_payment_made_just_now_in_india_is_not_in_the_future():
 
     later = Scored[datetime](value=ist_now + timedelta(hours=1), confidence=0.99)
     assert "date is in the future" in validate(make(occurred_at=later)).errors
+
+
+def test_pending_payment_is_not_spending():
+    r = validate(
+        make(status=Scored[PaymentStatus](value=PaymentStatus.PENDING, confidence=0.99)),
+        now=NOW,
+    )
+    assert any("pending" in e for e in r.errors)
