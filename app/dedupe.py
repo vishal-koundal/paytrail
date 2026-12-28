@@ -1,7 +1,8 @@
 """Dedupe stage: detect the same payment reported by more than one app.
 
 Order of evidence:
-1. Same UPI reference id (strong).
+1. Same UPI reference id and same amount (strong). The same reference with a
+   different amount is a conflict: one of them was misread, so a human decides.
 2. Same amount + same normalized merchant within a short time window, seen in
    a *different* app (heuristic; two apps rarely log identical payments twice
    unless it is the same payment).
@@ -49,7 +50,10 @@ def find_duplicate(
 ) -> Optional[Transaction]:
     if reference_id:
         match = session.scalars(
-            select(Transaction).where(Transaction.reference_id == reference_id)
+            select(Transaction).where(
+                Transaction.reference_id == reference_id,
+                Transaction.amount == amount,
+            )
         ).first()
         if match:
             return match
@@ -73,6 +77,20 @@ def find_duplicate(
         if app and c.app and app != c.app:
             return c
     return None
+
+
+def find_reference_conflict(
+    session: Session, *, amount: Decimal, reference_id: Optional[str]
+) -> Optional[Transaction]:
+    """Return a transaction with this reference id if none has this amount."""
+    if not reference_id:
+        return None
+    rows = session.scalars(
+        select(Transaction).where(Transaction.reference_id == reference_id)
+    ).all()
+    if any(r.amount == amount for r in rows):
+        return None
+    return rows[0] if rows else None
 
 
 def merge_seen_in(existing: Transaction, app: Optional[str]) -> None:

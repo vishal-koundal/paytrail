@@ -104,3 +104,27 @@ def test_empty_upload_rejected(session):
 
     with pytest.raises(ValueError):
         process_upload(session, MockExtractor(default=make_tx()), b"", "e.png")
+
+
+def test_poorly_read_reference_id_does_not_merge_payments(session):
+    process_upload(session, MockExtractor(default=make_tx()), b"one", "a.png")
+    other = make_tx(amount="250.00", merchant="Landlord", when=datetime(2026, 11, 1))
+    other.reference_id.confidence = 0.05
+    out = process_upload(session, MockExtractor(default=other), b"two", "b.png")
+    assert out.status == "accepted"
+    assert count(session, Transaction) == 2
+    assert session.get(Transaction, out.transaction_id).reference_id is None
+
+
+def test_same_reference_with_other_amount_is_reviewed_then_kept(session):
+    from app.review import Correction, apply_correction
+
+    process_upload(session, MockExtractor(default=make_tx()), b"one", "a.png")
+    other = make_tx(amount="9000.00", merchant="Landlord")
+    out = process_upload(session, MockExtractor(default=other), b"two", "b.png")
+    assert out.status == "needs_review" and "different amount" in out.detail
+    assert count(session, Transaction) == 1
+
+    # A human confirming the amount keeps both payments.
+    done = apply_correction(session, session.get(ReviewItem, out.review_id), Correction())
+    assert done.status == "accepted" and count(session, Transaction) == 2

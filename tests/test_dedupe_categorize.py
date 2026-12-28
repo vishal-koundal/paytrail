@@ -3,7 +3,7 @@ from decimal import Decimal
 
 from app.categorize import UNCATEGORIZED, categorize, learn_rule, seed_rules
 from app.db import Rule, Transaction, Upload
-from app.dedupe import find_duplicate, normalize_merchant
+from app.dedupe import find_duplicate, find_reference_conflict, normalize_merchant
 
 T0 = datetime(2026, 12, 16, 9, 30)
 
@@ -45,7 +45,18 @@ def test_normalize_merchant():
 
 def test_same_reference_id_is_duplicate(session):
     tx = add_tx(session)
-    assert probe(session, reference_id="UPI123", amount=Decimal("1")).id == tx.id
+    # The merchant and time may be shown differently; the reference decides.
+    dup = probe(session, reference_id="UPI123", merchant="Other", occurred_at=T0 + timedelta(days=1))
+    assert dup.id == tx.id
+
+
+def test_same_reference_id_with_other_amount_is_a_conflict(session):
+    tx = add_tx(session)
+    one, same = Decimal("1.00"), Decimal("250.00")
+    assert probe(session, reference_id="UPI123", amount=one) is None
+    assert find_reference_conflict(session, amount=one, reference_id="UPI123").id == tx.id
+    assert find_reference_conflict(session, amount=same, reference_id="UPI123") is None
+    assert find_reference_conflict(session, amount=one, reference_id=None) is None
 
 
 def test_cross_app_same_payment_is_duplicate(session):

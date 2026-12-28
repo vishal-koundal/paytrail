@@ -15,8 +15,9 @@ from sqlalchemy.orm import Session
 
 from .categorize import LLMClassifier, categorize, seed_rules
 from .db import ReviewItem, Transaction, Upload
-from .dedupe import find_duplicate, merge_seen_in
+from .dedupe import find_duplicate, find_reference_conflict, merge_seen_in
 from .extract.base import ExtractionError, Extractor
+from .schemas import CONFIDENCE_THRESHOLD, ExtractedTransaction
 from .validate import validate
 
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
@@ -74,18 +75,38 @@ def process_upload(
     # --- validate ---
     result = validate(extracted)
     if result.needs_review:
-        upload.status = "needs_review"
-        upload.detail = result.reason()
-        item = ReviewItem(
-            upload_id=upload.id,
-            reason=result.reason(),
-            payload_json=extracted.model_dump_json(),
+        return queue_for_review(session, upload, extracted, result.reason())
+
+    conflict = find_reference_conflict(
+        session, amount=extracted.amount.value, reference_id=trusted_reference(extracted)
+    )
+    if conflict:
+        reason = (
+            f"same reference id as transaction {conflict.id} ({conflict.merchant}, "
+            f"{conflict.amount}) but a different amount"
         )
-        session.add(item)
-        session.commit()
-        return Outcome(upload.id, "needs_review", upload.detail, review_id=item.id)
+        return queue_for_review(session, upload, extracted, reason)
 
     return store_validated(session, upload, extracted, llm=llm)
+
+
+def trusted_reference(extracted: ExtractedTransaction) -> Optional[str]:
+    """The reference id, or None if it was read too poorly to merge or store."""
+    ref = extracted.reference_id
+    return ref.value if ref.confidence >= CONFIDENCE_THRESHOLD else None
+
+
+def queue_for_review(
+    session: Session, upload: Upload, extracted: ExtractedTransaction, reason: str
+) -> Outcome:
+    upload.status = "needs_review"
+    upload.detail = reason
+    item = ReviewItem(
+        upload_id=upload.id, reason=reason, payload_json=extracted.model_dump_json()
+    )
+    session.add(item)
+    session.commit()
+    return Outcome(upload.id, "needs_review", reason, review_id=item.id)
 
 
 def store_validated(session: Session, upload: Upload, extracted, llm=None) -> Outcome:
@@ -94,7 +115,7 @@ def store_validated(session: Session, upload: Upload, extracted, llm=None) -> Ou
     when = extracted.occurred_at.value.replace(tzinfo=None)
     merchant = extracted.merchant.value.strip()
     app = extracted.app.value
-    ref = extracted.reference_id.value
+    ref = trusted_reference(extracted)
 
     # --- dedupe ---
     dup = find_duplicate(
