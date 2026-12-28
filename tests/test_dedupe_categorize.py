@@ -2,7 +2,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 
 from app.categorize import UNCATEGORIZED, categorize, learn_rule, seed_rules
-from app.db import Transaction, Upload
+from app.db import Rule, Transaction, Upload
 from app.dedupe import find_duplicate, normalize_merchant
 
 T0 = datetime(2026, 12, 16, 9, 30)
@@ -96,3 +96,31 @@ def test_correction_creates_rule_that_overrides_seed(session):
 def test_learned_rule_applies_next_time(session):
     learn_rule(session, "Ramesh Tea Stall", "Food")
     assert categorize(session, "RAMESH TEA STALL #2") == ("Food", "rule")
+
+
+def test_normalize_keeps_non_latin_names():
+    assert normalize_merchant("  रमेश चाय! ") == "रमेश चाय"
+
+
+def test_different_hindi_merchants_are_not_duplicates(session):
+    add_tx(session, merchant="रमेश", reference_id=None)
+    assert probe(session, merchant="सुरेश") is None
+    assert probe(session, merchant="रमेश") is not None
+
+
+def test_hindi_correction_only_affects_that_merchant(session):
+    seed_rules(session)
+    learn_rule(session, "रमेश चाय", "Health")
+    assert categorize(session, "रमेश चाय") == ("Health", "rule")
+    assert categorize(session, "Swiggy") == ("Food", "rule")
+    assert categorize(session, "Total Stranger") == (UNCATEGORIZED, "none")
+
+
+def test_names_without_letters_never_match(session):
+    assert learn_rule(session, "🙏", "Health") is None
+    add_tx(session, merchant="🙏", reference_id=None)
+    assert probe(session, merchant="***") is None
+    # A blank rule left in an existing database is ignored.
+    session.add(Rule(merchant_pattern="", category="Health", created_from_correction=True))
+    session.flush()
+    assert categorize(session, "Total Stranger") == (UNCATEGORIZED, "none")

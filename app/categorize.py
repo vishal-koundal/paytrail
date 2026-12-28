@@ -72,7 +72,7 @@ def categorize(
     """
     name = normalize_merchant(merchant)
     rules = session.scalars(select(Rule)).all()
-    hits = [r for r in rules if r.merchant_pattern in name]
+    hits = [r for r in rules if r.merchant_pattern and r.merchant_pattern in name]
     if hits:
         hits.sort(
             key=lambda r: (r.created_from_correction, len(r.merchant_pattern)),
@@ -87,9 +87,15 @@ def categorize(
     return UNCATEGORIZED, "none"
 
 
-def learn_rule(session: Session, merchant: str, category: str) -> Rule:
-    """Create or update a rule from a user correction."""
+def learn_rule(session: Session, merchant: str, category: str) -> Optional[Rule]:
+    """Create or update a rule from a user correction.
+
+    Returns None when the name has nothing to match on (for example only
+    emoji): an empty pattern would match every merchant.
+    """
     pattern = normalize_merchant(merchant)
+    if not pattern:
+        return None
     rule = session.scalars(select(Rule).where(Rule.merchant_pattern == pattern)).first()
     if rule:
         rule.category = category

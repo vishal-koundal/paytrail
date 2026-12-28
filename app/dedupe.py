@@ -8,7 +8,7 @@ Order of evidence:
 """
 from __future__ import annotations
 
-import re
+import unicodedata
 from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Optional
@@ -20,11 +20,22 @@ from .db import Transaction
 
 TIME_WINDOW = timedelta(minutes=5)
 
-_NOISE = re.compile(r"[^a-z0-9 ]+")
-
 
 def normalize_merchant(name: str) -> str:
-    return " ".join(_NOISE.sub(" ", name.lower()).split())
+    """Lowercase, and keep only letters, marks and digits of any script.
+
+    Combining marks matter: Hindi vowel signs are marks, not letters. Joiners
+    (category Cf) are invisible and dropped. The result is empty when the name
+    has no usable characters, and an empty name must never be matched on.
+    """
+    out = []
+    for ch in unicodedata.normalize("NFKC", name).lower():
+        kind = unicodedata.category(ch)
+        if kind[0] in "LMN":
+            out.append(ch)
+        elif kind != "Cf":
+            out.append(" ")
+    return " ".join("".join(out).split())
 
 
 def find_duplicate(
@@ -52,6 +63,8 @@ def find_duplicate(
         )
     ).all()
     wanted = normalize_merchant(merchant)
+    if not wanted:
+        return None
     for c in candidates:
         if normalize_merchant(c.merchant) != wanted:
             continue
