@@ -71,9 +71,13 @@ Found by review or by real use, not by the tests, which were passing each time:
    a merchant name containing quotes could inject script into the review form. One old test had asserted the wrong
    merge behaviour (same reference id, different amount). All are fixed. The first six have regression tests; the
    script injection was checked by hand in a browser, because the project has no JavaScript test setup.
-8. **Two problems I found using the app, not fixed yet.** "Seen in" is wrong for UPI payments made from mobile
-   banking apps: the prompt only offers `gpay`, `phonepe`, `paytm` or `other`. The category is also sometimes
-   wrong. One confirmed cause is that rules match inside words, so `ola` puts "Motorola Store" under Transport.
+8. **Two problems I found using the app.** Payments from a mobile banking app were saved as GPay, and shops such as a
+   "Karyana Store" got no category. Causes: the prompt only offered `gpay`, `phonepe`, `paytm` or `other`; the
+   planned LLM category fallback had never been connected; and rules matched inside words, so `ola` put "Motorola
+   Store" under Transport. Fix: the prompt accepts any app name and says not to assume Google Pay, an unsure app is
+   shown as unknown, the model suggests a category when no rule matches, rules match whole words, and both fields can
+   be corrected in the ledger. Tested with the mock extractor; the new prompt has **not yet been run on real
+   screenshots**.
 
 ### Results with real providers
 | Provider | Result |
@@ -87,7 +91,7 @@ Found by review or by real use, not by the tests, which were passing each time:
 **TODO (Vishal): add how many screenshots you tested, and from which apps.** Extraction accuracy has not been measured.
 
 ## How I verified output
-- `pytest -q`: 102 tests across validation, parsing, dedupe, categorization, pipeline idempotency,
+- `pytest -q`: 128 tests across validation, parsing, dedupe, categorization, pipeline idempotency,
   failure paths, API and the review flow.
 - Rendered the dashboard with seeded data and inspected it visually.
 - Smoke-tested the running server (`/` and `/api/summary`).

@@ -44,9 +44,8 @@ real screenshots. Tests alone were not enough:
 Full record: [AI_USAGE.md](AI_USAGE.md). Conversations: [sessions/](sessions/README.md).
 
 ## What is broken and what I would do next
-1. **"Seen in" is wrong for bank apps.** Only GPay, PhonePe and Paytm are recognized.
-2. **Categories are sometimes wrong.** Rules match inside words, so `ola` matches "Motorola". The dashboard can only
-   change a category that is still `Uncategorized`.
-3. **Some valid readings fail,** such as an amount written `1,250.00`.
-4. **Reviewers cannot see the screenshot,** because images are not stored.
-5. **Accuracy is not measured.** I would build a labelled set of screenshots and tune the prompt and threshold on it.
+1. **The latest prompt is not proven on real screenshots.** It should recognize bank apps and suggest categories. Both can
+   be corrected in the ledger if it gets them wrong.
+2. **Some valid readings fail,** such as an amount written `1,250.00`.
+3. **Reviewers cannot see the screenshot,** because images are not stored.
+4. **Accuracy is not measured.** I would build a labelled set of screenshots and tune the prompt and threshold on it.
