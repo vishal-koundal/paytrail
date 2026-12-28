@@ -1,26 +1,16 @@
 # Session history
 
-The challenge requires prompt/session history for the key parts of the build, exported from the AI tool.
+| File | What it covers |
+|---|---|
+| [01-build-conversation.md](01-build-conversation.md) | The architecture, the build, and the provider failures that led to Gemini (edited key parts) |
+| [02-review-and-fixes.md](02-review-and-fixes.md) | A review of the whole codebase and the seven bugs fixed after it |
 
-## Notes on key decisions (summaries written during the build)
+Each file starts with how it was made and what was left out.
 
-### 1. Choosing the problem
-Five ideas were compared (UPI screenshot expense tracker, government-form navigator, study-notes
-retention agent, job-application tracker, group-chat digest). The UPI tracker was chosen because it
-is a problem I have personally, demos well, and has concrete failure modes. The "trust layer"
-(per-field confidence, review queue, learning from corrections) was added so it is a reliable
-system rather than a thin wrapper around an LLM.
-
-### 2. Architecture rules
-LLM output is untrusted and must be schema-parsed and validated; low-confidence data never enters
-the ledger silently; rules run before the LLM for categorization; uploads are idempotent on a content hash.
-See `docs/ARCHITECTURE.md` and `CLAUDE.md`.
-
-### 3. A bug found by review, not by tests
-All tests passed on the first run, so the design was re-reviewed. A `failed` upload could never be
-retried because its hash blocked re-processing. Fixed by making `failed` retryable and adding a final
-`dismissed` status.
-
-## Raw exports (TODO: add before submitting)
-Add the exported conversation(s) here, for example `01-problem-selection.md`,
-`02-pipeline-build.md`, `03-retry-bug.md`. These summaries do not replace the raw export.
+## Where to look
+- **Architecture decision:** `01`, "Architecture". The pipeline stages, and the trust layer around the model.
+- **A bug found by review, not by tests:** `01`, "Build". A `failed` upload could never be retried.
+- **A wrong AI assumption, found by real use:** `01`, "Real failures". Both fallback models shared one free quota, so
+  they failed together.
+- **A refactor:** `01`, "Adding a second provider". The prompt and parser moved into one shared module.
+- **Tricky bugs:** `02`, for example one Hindi merchant correction changing the category of every merchant.
