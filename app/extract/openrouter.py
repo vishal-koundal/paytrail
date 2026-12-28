@@ -22,6 +22,8 @@ import httpx
 from ..schemas import ExtractedTransaction
 from .base import ExtractionError
 from .common import PROMPT, media_type, parse_model_reply
+from .fallback import Skip as _Skip
+from .fallback import run_with_fallback
 
 URL = "https://openrouter.ai/api/v1/chat/completions"
 
@@ -36,14 +38,6 @@ DEFAULT_MODELS = (
 _RETRYABLE = {408, 425, 429, 500, 502, 503, 504}
 # Credential or billing problems: another model will not help.
 _FATAL = {401, 402, 403}
-
-
-class _Skip(Exception):
-    """This model failed for now; try the next one."""
-
-    def __init__(self, message: str, retryable: bool):
-        super().__init__(message)
-        self.retryable = retryable
 
 
 def parse_models(value: Union[str, Sequence[str], None]) -> tuple[str, ...]:
@@ -81,21 +75,13 @@ class OpenRouterExtractor:
         mt = media_type(image_bytes)
         data_url = f"data:{mt};base64,{base64.standard_b64encode(image_bytes).decode()}"
 
-        failures: list[str] = []
-        any_retryable = False
-        for round_no in range(self.rounds):
-            if round_no:
-                self.sleep(self.backoff * round_no)
-            for model in self.models:
-                try:
-                    return self._try_model(model, data_url)
-                except _Skip as skip:
-                    failures.append(f"{model}: {skip}")
-                    any_retryable = any_retryable or skip.retryable
-
-        raise ExtractionError(
-            "OpenRouter failed on every model (" + "; ".join(failures[-len(self.models):]) + ")",
-            retryable=any_retryable,
+        return run_with_fallback(
+            self.models,
+            lambda model: self._try_model(model, data_url),
+            provider="OpenRouter",
+            rounds=self.rounds,
+            backoff=self.backoff,
+            sleep=self.sleep,
         )
 
     def _try_model(self, model: str, data_url: str) -> ExtractedTransaction:

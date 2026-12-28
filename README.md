@@ -21,7 +21,9 @@ pip install -r requirements.txt
 
 # Option A: Claude (Anthropic API)
 export ANTHROPIC_API_KEY=sk-ant-...
-# Option B: OpenRouter, works with free models
+# Option B: Google Gemini (free tier available): key from https://aistudio.google.com
+export GEMINI_API_KEY=...
+# Option C: OpenRouter, works with free models
 export OPENROUTER_API_KEY=sk-or-...
 
 uvicorn app.main:app --reload            # open http://localhost:8000
@@ -31,13 +33,15 @@ With no key set, uploads stay "pending" and are never lost; add a key and upload
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `PAYTRAIL_PROVIDER` | auto | `claude` or `openrouter`. Auto picks Anthropic if its key is set, else OpenRouter |
+| `PAYTRAIL_PROVIDER` | auto | `claude`, `gemini` or `openrouter`. Auto picks the first provider with a key, in that order |
 | `PAYTRAIL_MODEL` | `claude-sonnet-5-5` | Claude model |
 | `PAYTRAIL_OPENROUTER_MODEL` | `google/gemma-4-31b-it:free,google/gemma-4-26b-a4b-it:free` | Comma-separated OpenRouter model ids, tried in order. A rate-limited or failing model falls through to the next; after a full failed pass it waits and tries the list once more |
+| `PAYTRAIL_GEMINI_MODEL` | `gemini-3.5-flash-lite,gemini-3.1-flash-lite` | Comma-separated Gemini model ids, tried in order with the same fallback behaviour |
 | `PAYTRAIL_DB` | `sqlite:///paytrail.db` | Database URL |
 
-**Privacy note:** screenshots contain payment details. Free OpenRouter models may be logged or used for
-training by their providers; check the model's policy before uploading real data, or crop and redact.
+**Privacy note:** screenshots contain payment details. Google's Gemini free tier may use submitted content to
+improve its products, and free OpenRouter models may be logged or trained on by their providers. Check the
+policy first, and crop or redact UPI IDs and names before uploading real data.
 
 ## API
 | Method | Path | Purpose |

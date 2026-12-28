@@ -31,7 +31,7 @@ class CategoryChange(BaseModel):
 class MissingKeyExtractor:
     """Used when no API key is configured: uploads stay pending, never lost."""
 
-    def __init__(self, reason: str = "no API key set (ANTHROPIC_API_KEY or OPENROUTER_API_KEY)"):
+    def __init__(self, reason: str = "no API key set (ANTHROPIC_API_KEY, GEMINI_API_KEY or OPENROUTER_API_KEY)"):
         self.reason = reason
 
     def extract(self, image_bytes: bytes, filename: str):
@@ -41,26 +41,34 @@ class MissingKeyExtractor:
 def default_extractor() -> Extractor:
     """Pick the vision provider from the environment.
 
-    PAYTRAIL_PROVIDER=claude|openrouter forces a choice; otherwise whichever
-    API key is present is used (Anthropic first).
+    PAYTRAIL_PROVIDER=claude|gemini|openrouter forces a choice. Otherwise the
+    first provider with an API key is used, in the order Anthropic, Gemini,
+    OpenRouter. Misconfiguration never crashes the app: uploads wait as pending.
     """
-    provider = os.environ.get("PAYTRAIL_PROVIDER", "").lower()
-    use_openrouter = provider == "openrouter" or (
-        provider != "claude"
-        and not os.environ.get("ANTHROPIC_API_KEY")
-        and bool(os.environ.get("OPENROUTER_API_KEY"))
-    )
-    try:
-        if use_openrouter:
-            from .extract.openrouter import OpenRouterExtractor
+    from .extract.gemini import api_key_from_env as gemini_key
 
-            return OpenRouterExtractor()
-        if provider == "claude" or os.environ.get("ANTHROPIC_API_KEY"):
+    provider = os.environ.get("PAYTRAIL_PROVIDER", "").lower()
+    if not provider:
+        if os.environ.get("ANTHROPIC_API_KEY"):
+            provider = "claude"
+        elif gemini_key():
+            provider = "gemini"
+        elif os.environ.get("OPENROUTER_API_KEY"):
+            provider = "openrouter"
+    try:
+        if provider == "claude":
             from .extract.claude import ClaudeExtractor
 
             return ClaudeExtractor()
+        if provider == "gemini":
+            from .extract.gemini import GeminiExtractor
+
+            return GeminiExtractor()
+        if provider == "openrouter":
+            from .extract.openrouter import OpenRouterExtractor
+
+            return OpenRouterExtractor()
     except ExtractionError as exc:
-        # Misconfiguration must not crash the app; uploads wait as pending.
         return MissingKeyExtractor(str(exc))
     return MissingKeyExtractor()
 

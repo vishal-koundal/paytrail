@@ -7,7 +7,8 @@ A living record of how AI was used to build PayTrail. Entries describe what actu
 |---|---|
 | Claude Code, model `claude-sonnet-5-5` (Anthropic) | Project selection, architecture draft, all application code, tests, docs, commits |
 | Claude vision API (`claude-sonnet-5-5`, configurable via `PAYTRAIL_MODEL`) | Runtime feature: reading payment screenshots (`app/extract/claude.py`) |
-| OpenRouter (`openrouter/free` by default, configurable) | Alternative runtime provider so the app can run on free models (`app/extract/openrouter.py`) |
+| OpenRouter (pinned free Gemma models, configurable) | Alternative runtime provider (`app/extract/openrouter.py`) |
+| Google Gemini API (`gemini-3.5-flash-lite`, configurable) | Free-tier runtime provider (`app/extract/gemini.py`) |
 
 MCP servers / tool integrations: **none configured for this project.** The assistant config is
 `CLAUDE.md` (context and architecture rules) and `.claude/settings.json` (command permissions only).
@@ -53,7 +54,13 @@ Found by reviewing the output, not by the tests, which all passed first time:
    (That claim is from a guide, not verified on OpenRouter's own pages.) The next try, a pinned Gemma model, hit
    a 429 rate limit. Fix: the default is now an ordered list of two Google-hosted free vision models, with
    automatic fallback to the next model and one delayed retry of the list, plus tests for each failure path.
-6. **Not yet verified:** the Claude extractor has only been tested against a fake client. Its prompt
+6. **Fallback assumption was wrong.** My OpenRouter fallback assumed the two Gemma models had independent
+   capacity. In a real run both returned HTTP 429 at the same time, because both are served from the same
+   Google AI Studio free pool. The honest fix was to add a provider with its own quota (Gemini directly),
+   not more models from the same pool. The fallback loop is now shared in `extract/fallback.py`.
+7. **Not yet verified:** the Gemini and OpenRouter extractors are tested only against mocked HTTP. The Gemini
+   request format follows the public REST API but has not been run against the live service.
+8. **Not yet verified:** the Claude extractor has only been tested against a fake client. Its prompt
    and the confidence values the model returns have not yet been checked on real screenshots.
    _TODO (Vishal): run it on real GPay / PhonePe / Paytm screenshots and record what went wrong._
 
