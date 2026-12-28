@@ -1,10 +1,12 @@
 from datetime import datetime
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.extract.base import ExtractionError
 from app.extract.mock import MockExtractor
 from app.main import create_app
+from app.schemas import PaymentStatus
 
 from .conftest import make_tx
 
@@ -124,3 +126,17 @@ def test_dashboard_page_served():
     c = client(MockExtractor(default=make_tx()))
     r = c.get("/")
     assert r.status_code == 200 and "PayTrail" in r.text
+
+
+@pytest.mark.parametrize("status", [None, PaymentStatus.FAILED, PaymentStatus.PENDING])
+def test_reviewer_can_correct_the_status(status):
+    c = client(MockExtractor(default=make_tx(status=status)))
+    assert post(c, "a.png", b"img")["status"] == "needs_review"
+    item = c.get("/api/review").json()[0]
+    # Saving without fixing the status must not slip it into the ledger.
+    assert c.post(f"/api/review/{item['id']}/resolve", json={}).status_code == 422
+
+    r = c.post(f"/api/review/{item['id']}/resolve", json={"status": "success"})
+    assert r.status_code == 200
+    assert len(c.get("/api/transactions").json()) == 1
+    assert c.get("/api/review").json() == []

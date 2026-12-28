@@ -174,12 +174,16 @@ function renderReview(item) {
   const val = (f) => (e[f] && e[f].value != null ? e[f].value : "");
   const when = String(val("occurred_at")).slice(0, 16);
   const opts = CATEGORIES.map((c) => `<option>${esc(c)}</option>`).join("");
+  const statuses = (val("status") ? "" : `<option value="">choose…</option>`) +
+    ["success", "pending", "failed"].map((s) =>
+      `<option${s === val("status") ? " selected" : ""}>${s}</option>`).join("");
   return `<div class="review" data-id="${item.id}">
     <div class="why">${esc(item.reason)}</div>
     <div class="row">
       <label>Amount (₹)<input name="amount" value="${esc(val("amount"))}" size="9"></label>
       <label>Date and time<input name="occurred_at" type="datetime-local" value="${esc(when)}"></label>
       <label>Merchant<input name="merchant" value="${esc(val("merchant"))}"></label>
+      <label>Status<select name="status">${statuses}</select></label>
       <label>Category<select name="category"><option value="">(keep rule)</option>${opts}</select></label>
       <button onclick="resolveItem(${item.id})">Save to ledger</button>
       <button class="ghost" onclick="dismissItem(${item.id})">Discard</button>
@@ -195,6 +199,7 @@ async function resolveItem(id) {
     amount: get("amount") || null,
     occurred_at: get("occurred_at") || null,
     merchant: get("merchant") || null,
+    status: get("status") || null,
     category: get("category") || null,
   };
   try {

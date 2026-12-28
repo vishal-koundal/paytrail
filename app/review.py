@@ -24,6 +24,7 @@ class Correction(BaseModel):
     amount: Optional[str] = None
     occurred_at: Optional[datetime] = None
     merchant: Optional[str] = None
+    status: Optional[PaymentStatus] = None
     category: Optional[str] = None
 
 
@@ -48,6 +49,8 @@ def apply_correction(session: Session, item: ReviewItem, fix: Correction) -> Out
         tx.occurred_at = Scored[datetime](value=fix.occurred_at, confidence=1.0)
     if fix.merchant is not None:
         tx.merchant = Scored[str](value=fix.merchant, confidence=1.0)
+    if fix.status is not None:
+        tx.status = Scored[PaymentStatus](value=fix.status, confidence=1.0)
 
     # A human looking at the item vouches for fields they did not change,
     # unless the extractor found nothing there (that stays an error).
