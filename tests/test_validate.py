@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 from app.schemas import ExtractedTransaction, PaymentStatus, Scored
@@ -59,3 +59,12 @@ def test_failed_payment_is_not_spending():
 def test_implausible_amount_rejected():
     r = validate(make(amount=Scored[Decimal](value=Decimal("99999999"), confidence=0.99)), now=NOW)
     assert "amount is implausibly large" in r.errors
+
+
+def test_payment_made_just_now_in_india_is_not_in_the_future():
+    ist_now = (datetime.now(timezone.utc) + timedelta(hours=5, minutes=30)).replace(tzinfo=None)
+    just_now = Scored[datetime](value=ist_now - timedelta(minutes=1), confidence=0.99)
+    assert validate(make(occurred_at=just_now)).ok
+
+    later = Scored[datetime](value=ist_now + timedelta(hours=1), confidence=0.99)
+    assert "date is in the future" in validate(make(occurred_at=later)).errors

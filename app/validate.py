@@ -19,6 +19,13 @@ from .schemas import (
 MAX_PLAUSIBLE_AMOUNT = Decimal("1000000")
 # Fields that must be present and trustworthy to auto-accept an entry.
 CRITICAL_FIELDS = ("amount", "occurred_at", "merchant", "status")
+# UPI apps show Indian wall-clock time, so "now" must be IST as well.
+IST = timezone(timedelta(hours=5, minutes=30))
+
+
+def now_ist() -> datetime:
+    """Current Indian wall-clock time, naive like the extracted dates."""
+    return datetime.now(IST).replace(tzinfo=None)
 
 
 def validate(
@@ -26,7 +33,7 @@ def validate(
     now: datetime | None = None,
     threshold: float = CONFIDENCE_THRESHOLD,
 ) -> ValidationResult:
-    now = now or datetime.now(timezone.utc).replace(tzinfo=None)
+    now = now or now_ist()
     errors: list[str] = []
     low: list[str] = []
 
