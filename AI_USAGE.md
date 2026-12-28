@@ -81,8 +81,11 @@ Found by review or by real use, not by the tests, which were passing each time:
    still answered `gpay` with high confidence, although Axis Bank was the only app or bank logo on it. The tests had
    passed because they used canned replies. Asking the model not to assume Google Pay was not enough. Fix: the model
    must now list the brand names it can see, and the code accepts GPay, PhonePe or Paytm only if that name is in the
-   list; otherwise the app is shown as unknown. The cost is that a real GPay screen that does not show its name also
-   becomes unknown. This second fix has **so far been tested only with canned replies**.
+   list. If the answer is missing or unsupported and exactly one brand is visible, that brand is used; otherwise the
+   app is shown as unknown. I ran the same screenshot through Gemini twice more. It read the Axis Bank logo both
+   times, but once gave no app and once answered `gpay` again. The first run showed that the single-brand rule was
+   needed; with it, the second was saved as "AXIS BANK". The cost is that a real GPay screen that does not show its
+   name can be unknown.
 
 ### Results with real providers
 | Provider | Result |
@@ -93,10 +96,11 @@ Found by review or by real use, not by the tests, which were passing each time:
 | Gemini | Worked. I found its readings correct, apart from the problems in items 8 and 9 |
 | Claude API | Not tested live, only against a fake client |
 
-**TODO (Vishal): add how many screenshots you tested, and from which apps.** Extraction accuracy has not been measured.
+In the last round I uploaded 6 screenshots. All 6 were stored without errors: 4 as GPay, 1 as Navi and 1 as PhonePe. At
+least one of the GPay labels was wrong (item 9). This is a small hand check; extraction accuracy has not been measured.
 
 ## How I verified output
-- `pytest -q`: 137 tests across validation, parsing, dedupe, categorization, pipeline idempotency,
+- `pytest -q`: 145 tests across validation, parsing, dedupe, categorization, pipeline idempotency,
   failure paths, API and the review flow.
 - Rendered the dashboard with seeded data and inspected it visually.
 - Smoke-tested the running server (`/` and `/api/summary`).
