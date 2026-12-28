@@ -10,7 +10,8 @@ import hashlib
 from dataclasses import dataclass
 from typing import Optional
 
-from sqlalchemy import select
+from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .categorize import LLMClassifier, categorize, seed_rules
@@ -21,6 +22,10 @@ from .schemas import CONFIDENCE_THRESHOLD, ExtractedTransaction
 from .validate import validate
 
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
+# Uploads that may be processed (again): pending is an API outage or an
+# interrupted run, failed is bad model output. The model is non-deterministic,
+# so a second attempt can succeed. Every other status is final.
+RETRYABLE_STATUSES = ("pending", "failed")
 
 
 @dataclass
@@ -37,6 +42,54 @@ def content_hash(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def register_upload(session: Session, digest: str, filename: str) -> Upload:
+    """Find or create the Upload row and commit it.
+
+    Committing here releases SQLite's write lock before the slow model call.
+    """
+    for last_try in (False, True):
+        upload = session.scalars(select(Upload).where(Upload.content_hash == digest)).first()
+        if upload and upload.status not in RETRYABLE_STATUSES:
+            return upload
+        try:
+            if not upload:
+                upload = Upload(
+                    content_hash=digest,
+                    filename=filename,
+                    status="pending",
+                    detail="extraction has not finished",
+                )
+                session.add(upload)
+            seed_rules(session)
+            session.commit()
+            return upload
+        except IntegrityError:
+            # A parallel request inserted the same rows first; look again.
+            session.rollback()
+            if last_try:
+                raise
+    raise AssertionError("unreachable")
+
+
+def claim_upload(session: Session, upload: Upload) -> bool:
+    """Take the right to record this upload's result, once.
+
+    Two requests may extract the same image at the same time. The conditional
+    update holds the write lock until the caller commits, so only one of them
+    stores a result. "processing" is never committed.
+    """
+    claimed = session.execute(
+        update(Upload)
+        .where(Upload.id == upload.id, Upload.status.in_(RETRYABLE_STATUSES))
+        .values(status="processing")
+        .execution_options(synchronize_session=False)
+    ).rowcount
+    if not claimed:
+        session.rollback()
+    session.refresh(upload)
+    return bool(claimed)
+
+
 def process_upload(
     session: Session,
     extractor: Extractor,
@@ -50,25 +103,23 @@ def process_upload(
     if len(data) > MAX_IMAGE_BYTES:
         raise ValueError("image is larger than 10 MB")
 
-    digest = content_hash(data)
-    existing = session.scalars(select(Upload).where(Upload.content_hash == digest)).first()
-    # pending (API outage) and failed (bad model output) uploads may be retried
-    # by uploading the same image again; the model is non-deterministic, so a
-    # second attempt can succeed. Everything else is final.
-    if existing and existing.status not in ("pending", "failed"):
-        return Outcome(existing.id, "already_processed", existing.detail or "")
-    upload = existing or Upload(content_hash=digest, filename=filename)
-    if not existing:
-        session.add(upload)
-        session.flush()
-    seed_rules(session)
+    upload = register_upload(session, content_hash(data), filename)
+    if upload.status not in RETRYABLE_STATUSES:
+        return Outcome(upload.id, "already_processed", upload.detail or "")
 
-    # --- extract ---
+    # --- extract (no transaction is open during the model call) ---
+    extracted, failure = None, None
     try:
         extracted = extractor.extract(data, filename)
     except ExtractionError as exc:
-        upload.status = "pending" if exc.retryable else "failed"
-        upload.detail = str(exc)
+        failure = exc
+
+    if not claim_upload(session, upload):
+        return Outcome(upload.id, "already_processed", upload.detail or "")
+
+    if failure:
+        upload.status = "pending" if failure.retryable else "failed"
+        upload.detail = str(failure)
         session.commit()
         return Outcome(upload.id, upload.status, upload.detail)
 
