@@ -33,7 +33,7 @@ With no key set, uploads stay "pending" and are never lost; add a key and upload
 |---|---|---|
 | `PAYTRAIL_PROVIDER` | auto | `claude` or `openrouter`. Auto picks Anthropic if its key is set, else OpenRouter |
 | `PAYTRAIL_MODEL` | `claude-sonnet-5-5` | Claude model |
-| `PAYTRAIL_OPENROUTER_MODEL` | `openrouter/free` | OpenRouter model id. The default router picks a random free vision model |
+| `PAYTRAIL_OPENROUTER_MODEL` | `google/gemma-4-31b-it:free,google/gemma-4-26b-a4b-it:free` | Comma-separated OpenRouter model ids, tried in order. A rate-limited or failing model falls through to the next; after a full failed pass it waits and tries the list once more |
 | `PAYTRAIL_DB` | `sqlite:///paytrail.db` | Database URL |
 
 **Privacy note:** screenshots contain payment details. Free OpenRouter models may be logged or used for
@@ -53,6 +53,6 @@ training by their providers; check the model's policy before uploading real data
 
 ## Known limitations
 - Extraction quality on real screenshots is not yet measured; the prompt and thresholds are untuned.
-- Free OpenRouter models vary per call (the router picks randomly) and can be rate limited; expect more items in the review queue than with a strong paid model.
+- Free OpenRouter models are shared, rate limited (reportedly 50 requests/day without purchased credits) and can be down; expect `pending` uploads and more review items than with a strong paid model.
 - Cross-app dedupe is a heuristic (same amount and merchant within 5 minutes, different app).
 - Single user, no authentication, INR only, SQLite.

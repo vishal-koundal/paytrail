@@ -47,7 +47,13 @@ Found by reviewing the output, not by the tests, which all passed first time:
 4. **Provider crash on misconfiguration.** While adding the OpenRouter extractor, I noticed that forcing
    `PAYTRAIL_PROVIDER=openrouter` without a key would raise at import time and stop the whole app. Now it
    falls back to pending mode with a clear message, with a test.
-5. **Not yet verified:** the Claude extractor has only been tested against a fake client. Its prompt
+5. **Wrong default model, found by real use.** I first defaulted OpenRouter to the `openrouter/free` router.
+   On the first real upload it returned HTTP 503 from an Nvidia-hosted model, twice in a row. Looking into it, a
+   third-party guide says Nvidia's free endpoints may train on prompts, which is wrong for payment screenshots.
+   (That claim is from a guide, not verified on OpenRouter's own pages.) The next try, a pinned Gemma model, hit
+   a 429 rate limit. Fix: the default is now an ordered list of two Google-hosted free vision models, with
+   automatic fallback to the next model and one delayed retry of the list, plus tests for each failure path.
+6. **Not yet verified:** the Claude extractor has only been tested against a fake client. Its prompt
    and the confidence values the model returns have not yet been checked on real screenshots.
    _TODO (Vishal): run it on real GPay / PhonePe / Paytm screenshots and record what went wrong._
 
