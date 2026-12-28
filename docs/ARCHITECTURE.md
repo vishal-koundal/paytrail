@@ -19,8 +19,8 @@ Upload -> Ingest -> Extract -> Validate -> Dedupe -> Categorize -> Store -> Dash
 |---|---|
 | Ingest | Accept images, compute content hash, reject exact re-uploads |
 | Extract | Vision LLM returns structured fields (amount, date/time, merchant, status, app, reference id) with per-field confidence |
-| Validate | Schema check, sanity rules (amount > 0, date not in the future, status known), confidence threshold |
-| Dedupe | Match by reference id, else by (amount, merchant, time window) across apps |
+| Validate | Schema check, sanity rules (amount > 0, date not in the future in Indian time, payment succeeded), confidence threshold |
+| Dedupe | Match by a confidently read reference id with the same amount, else by (amount, merchant, time window) across apps. Same reference with a different amount goes to review |
 | Categorize | Rules first (merchant -> category), LLM fallback flagged as `source=llm` |
 | Store | SQLite: transactions, uploads, review items, rules |
 | Review queue | Low-confidence or conflicting items wait for a one-click human fix |

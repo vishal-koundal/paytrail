@@ -6,6 +6,7 @@ A living record of how AI was used to build PayTrail. Entries describe what actu
 | Tool / model | Used for |
 |---|---|
 | Claude Code, model `claude-sonnet-5-5` (Anthropic) | Project selection, architecture draft, all application code, tests, docs, commits |
+| Claude Code desktop app, model `claude-opus-5-6` (Anthropic) | Codebase review and the seven bug fixes on 2026-12-28; its built-in browser was used to check the review form |
 | Claude vision API (`claude-sonnet-5-5`, configurable via `PAYTRAIL_MODEL`) | Runtime feature: reading payment screenshots (`app/extract/claude.py`) |
 | OpenRouter (pinned free Gemma models, configurable) | Alternative runtime provider (`app/extract/openrouter.py`) |
 | Google Gemini API (`gemini-3.5-flash-lite`, configurable) | Free-tier runtime provider (`app/extract/gemini.py`) |
@@ -58,14 +59,21 @@ Found by reviewing the output, not by the tests, which all passed first time:
    capacity. In a real run both returned HTTP 429 at the same time, because both are served from the same
    Google AI Studio free pool. The honest fix was to add a provider with its own quota (Gemini directly),
    not more models from the same pool. The fallback loop is now shared in `extract/fallback.py`.
-7. **Not yet verified:** the Gemini and OpenRouter extractors are tested only against mocked HTTP. The Gemini
+7. **Seven trust bugs, found by a later AI review (Claude Code, `claude-opus-5-6`)** while all 86 tests passed:
+   payment dates were compared with UTC instead of Indian time; pending payments counted as spending; reviewers
+   could not correct a status; Hindi merchant names normalized to nothing, so one correction matched every merchant;
+   a poorly read reference id could merge different payments; the database stayed locked during the model call; and
+   a merchant name containing quotes could inject script into the review form. One old test had asserted the wrong
+   merge behaviour (same reference id, different amount). All are fixed. The first six have regression tests; the
+   script injection was checked by hand in a browser, because the project has no JavaScript test setup.
+8. **Not yet verified:** the Gemini and OpenRouter extractors are tested only against mocked HTTP. The Gemini
    request format follows the public REST API but has not been run against the live service.
-8. **Not yet verified:** the Claude extractor has only been tested against a fake client. Its prompt
+9. **Not yet verified:** the Claude extractor has only been tested against a fake client. Its prompt
    and the confidence values the model returns have not yet been checked on real screenshots.
    _TODO (Vishal): run it on real GPay / PhonePe / Paytm screenshots and record what went wrong._
 
 ## How I verified output
-- `pytest -q`: 48 tests across validation, parsing, dedupe, categorization, pipeline idempotency,
+- `pytest -q`: 102 tests across validation, parsing, dedupe, categorization, pipeline idempotency,
   failure paths, API and the review flow.
 - Rendered the dashboard with seeded data and inspected it visually.
 - Smoke-tested the running server (`/` and `/api/summary`).
