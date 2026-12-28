@@ -47,5 +47,11 @@ def shown_on_screen(app: str, brands: Optional[str]) -> bool:
     return any(word in seen for word in _EVIDENCE[app])
 
 
+def only_brand(brands: Optional[str]) -> Optional[str]:
+    """The normalized brand name if exactly one is on the screen, else None."""
+    names = {n.lower(): n for n in map(normalize_app, (brands or "").split(";")) if n}
+    return next(iter(names.values())) if len(names) == 1 else None
+
+
 def same_app(a: str, b: str) -> bool:
     return a.lower() == b.lower()

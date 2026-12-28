@@ -30,13 +30,14 @@ Rules:
 - Confidence reflects how clearly the field is visible: 0.9+ only if sharp and unambiguous,
   below 0.5 if blurry, cropped, or inferred.
 - The amount is what was paid, not a balance, cashback or fee.
-- brands lists only names and logos you can actually see, copied as shown. Leave out UPI itself, the payee, and
-  anything that appears only inside a UPI ID (such as "@hdfcbank"). Use null if there are none.
+- brands lists only names and logos you can actually see, copied as shown. Leave out UPI itself, the payee, a
+  bank shown only as the paying or receiving account, and anything that appears only inside a UPI ID (such as
+  "@hdfcbank"). Use null if there are none.
 - app is the app whose screen this is. Choose it from brands, never from colours or layout:
   - If Google Pay, PhonePe or Paytm is in brands, use "gpay", "phonepe" or "paytm". A bank logo beside it is only
     its banking partner.
   - Otherwise, if a bank or another app is in brands, use that name (for example "HDFC Bank"), even when its logo
-    is next to the UPI logo. A bank named only in the text of the paying or receiving account is not the app.
+    is next to the UPI logo.
   - Otherwise use null. Do not assume Google Pay.
 - category is the kind of spending, judged from the merchant name and any note shown. Use null when they do not
   tell you, for example when the payee is a person. It is always inferred, so here confidence means how sure you

@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta
 
+import pytest
 from sqlalchemy import func, select
 
 from app.db import ReviewItem, Transaction, Upload
@@ -170,13 +171,20 @@ def test_model_category_is_dropped_when_reviewer_changes_the_merchant(session):
     assert session.get(Transaction, done.transaction_id).category == "Uncategorized"
 
 
-def test_familiar_app_is_not_believed_when_the_screen_names_another(session):
-    # A real Axis Bank screenshot was read as "gpay" with high confidence.
-    extractor = MockExtractor(default=make_tx(app="gpay", brands="AXIS BANK"))
+@pytest.mark.parametrize("answer", ["gpay", None])
+def test_only_visible_brand_beats_a_wrong_or_missing_app(session, answer):
+    # Gemini gave both answers for a real Axis Bank screenshot.
+    extractor = MockExtractor(default=make_tx(app=answer, brands="AXIS BANK"))
     out = process_upload(session, extractor, b"axis", "axis.jpg")
     tx = session.get(Transaction, out.transaction_id)
     assert out.status == "accepted"
-    assert tx.app is None and tx.seen_in is None
+    assert tx.app == tx.seen_in == "AXIS BANK"
+
+
+def test_wrong_app_with_several_brands_is_unknown(session):
+    extractor = MockExtractor(default=make_tx(app="gpay", brands="AXIS BANK; YES BANK"))
+    out = process_upload(session, extractor, b"two", "two.jpg")
+    assert session.get(Transaction, out.transaction_id).app is None
 
 
 def test_poorly_read_brands_do_not_support_an_app(session):

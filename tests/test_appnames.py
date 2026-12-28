@@ -1,6 +1,6 @@
 import pytest
 
-from app.appnames import normalize_app, shown_on_screen
+from app.appnames import normalize_app, only_brand, shown_on_screen
 
 
 @pytest.mark.parametrize(
@@ -34,3 +34,18 @@ def test_normalize_app(raw, expected):
 )
 def test_shown_on_screen(app, brands, expected):
     assert shown_on_screen(app, brands) is expected
+
+
+@pytest.mark.parametrize(
+    "brands,expected",
+    [
+        ("AXIS BANK", "AXIS BANK"),
+        ("Axis Bank; AXIS BANK", "AXIS BANK"),
+        ("Google Pay", "gpay"),
+        ("AXIS BANK; YES BANK", None),
+        ("", None),
+        (None, None),
+    ],
+)
+def test_only_brand(brands, expected):
+    assert only_brand(brands) == expected

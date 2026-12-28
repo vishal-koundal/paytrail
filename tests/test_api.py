@@ -148,7 +148,7 @@ def test_bank_app_is_kept_and_unsure_app_is_unknown():
     assert c.get("/api/transactions").json()[0]["seen_in"] == "HDFC Bank"
 
     unsure = make_tx(app="gpay", ref="UPI2", amount="10", when=datetime(2026, 12, 1))
-    unsure.app.confidence = 0.4
+    unsure.app.confidence = unsure.brands.confidence = 0.4
     c.app.state.extractor = MockExtractor(default=unsure)
     assert post(c, "b.png", b"two")["status"] == "accepted"
     assert c.get("/api/transactions").json()[1]["seen_in"] is None
