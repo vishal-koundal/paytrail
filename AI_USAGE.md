@@ -76,8 +76,13 @@ Found by review or by real use, not by the tests, which were passing each time:
    planned LLM category fallback had never been connected; and rules matched inside words, so `ola` put "Motorola
    Store" under Transport. Fix: the prompt accepts any app name and says not to assume Google Pay, an unsure app is
    shown as unknown, the model suggests a category when no rule matches, rules match whole words, and both fields can
-   be corrected in the ledger. Tested with the mock extractor; the new prompt has **not yet been run on real
-   screenshots**.
+   be corrected in the ledger.
+9. **The bank app fix failed on a real screenshot.** I uploaded a payment screen from the Axis Bank app, and Gemini
+   still answered `gpay` with high confidence, although Axis Bank was the only app or bank logo on it. The tests had
+   passed because they used canned replies. Asking the model not to assume Google Pay was not enough. Fix: the model
+   must now list the brand names it can see, and the code accepts GPay, PhonePe or Paytm only if that name is in the
+   list; otherwise the app is shown as unknown. The cost is that a real GPay screen that does not show its name also
+   becomes unknown. This second fix has **so far been tested only with canned replies**.
 
 ### Results with real providers
 | Provider | Result |
@@ -85,18 +90,18 @@ Found by review or by real use, not by the tests, which were passing each time:
 | OpenRouter, `openrouter/free` | HTTP 503 twice. The upload stayed `pending` |
 | OpenRouter, one pinned Gemma model | HTTP 429 |
 | OpenRouter, two Gemma models with fallback | HTTP 429 on both |
-| Gemini | Worked. I found its readings correct, apart from the two problems in item 8 |
+| Gemini | Worked. I found its readings correct, apart from the problems in items 8 and 9 |
 | Claude API | Not tested live, only against a fake client |
 
 **TODO (Vishal): add how many screenshots you tested, and from which apps.** Extraction accuracy has not been measured.
 
 ## How I verified output
-- `pytest -q`: 128 tests across validation, parsing, dedupe, categorization, pipeline idempotency,
+- `pytest -q`: 137 tests across validation, parsing, dedupe, categorization, pipeline idempotency,
   failure paths, API and the review flow.
 - Rendered the dashboard with seeded data and inspected it visually.
 - Smoke-tested the running server (`/` and `/api/summary`).
 - I ran the test suite and the app on my Mac, tested it by hand with real screenshots, and reported the problems I
-  found (item 8).
+  found (items 8 and 9).
 - I reviewed the codebase myself, mainly the frontend code (`app/static/index.html`), the folder structure, the
   documentation, and that no `.env` file or key is in the repository.
 - Claude searched the git history for API keys, `.env` files and screenshots, and found none.

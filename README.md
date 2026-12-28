@@ -44,8 +44,8 @@ real screenshots. Tests alone were not enough:
 Full record: [AI_USAGE.md](AI_USAGE.md). Conversations: [sessions/](sessions/README.md).
 
 ## What is broken and what I would do next
-1. **The latest prompt is not proven on real screenshots.** It should recognize bank apps and suggest categories. Both can
-   be corrected in the ledger if it gets them wrong.
+1. **Recognizing bank apps is not proven.** A real Axis Bank screenshot was read as GPay. The app name is now checked
+   against the brand names on the screen, but that fix has only been tested with canned replies. Wrong names can be corrected.
 2. **Some valid readings fail,** such as an amount written `1,250.00`.
 3. **Reviewers cannot see the screenshot,** because images are not stored.
 4. **Accuracy is not measured.** I would build a labelled set of screenshots and tune the prompt and threshold on it.
