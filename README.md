@@ -2,61 +2,51 @@
 
 Turn UPI payment screenshots into one clean, deduplicated, categorized expense ledger.
 
-## Why
-I spread payments across several UPI apps, and no single app shows my full spending. PayTrail takes
-screenshots, extracts the data with confidence scores, merges duplicates, and asks me only about the
-things it is unsure of.
+## The problem
+I spread payments across several UPI apps, and no single app shows my full spending. Exports are limited, but a
+screenshot is always possible. A model can read screenshots, but it makes mistakes, and wrong money data is worse
+than a missing row.
 
-## Key ideas
-- **Trust layer:** per-field confidence, a human review queue, and validation of all LLM output.
-- **Dedupe across apps:** the same payment seen in two apps is stored once.
-- **Learns from corrections:** fixing a category once creates a rule for next time.
-- **Fails loudly:** every upload ends as accepted, merged, needs review, pending (retry) or failed, with a reason.
+## What I built and what I left out
+Upload screenshots, and a vision model reads the amount, date, merchant, status, app and reference id. Then PayTrail:
+- **Checks every reading.** Each field has a confidence score. Doubtful items wait in a review queue.
+- **Counts a payment once**, even when two apps show it.
+- **Learns from corrections.** Fixing a category creates a rule for next time.
+- **Shows failures.** An upload that fails is listed with the reason, and can be uploaded again.
 
-Design: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). How AI was used: [AI_USAGE.md](AI_USAGE.md).
+**Left out:** bank linking, accounts and login, a mobile app, currencies other than INR, and non-UPI payments.
 
-## Run
+**Main tradeoff:** uncertain items go to a person instead of being guessed. That is more work, but the totals can be
+trusted. More in [Architecture](docs/ARCHITECTURE.md); settings and API in [Reference](docs/REFERENCE.md).
+
+### Run it
+Needs Python 3.11+ and one API key. Gemini has a free tier: get a key at https://aistudio.google.com.
 ```bash
+git clone https://github.com/vishal-koundal/paytrail.git && cd paytrail
+python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-
-# Option A: Claude (Anthropic API)
-export ANTHROPIC_API_KEY=sk-ant-...
-# Option B: Google Gemini (free tier available): key from https://aistudio.google.com
-export GEMINI_API_KEY=...
-# Option C: OpenRouter, works with free models
-export OPENROUTER_API_KEY=sk-or-...
-
-uvicorn app.main:app --reload            # open http://localhost:8000
-pytest -q                                # tests use mocks, no API key needed
+export GEMINI_API_KEY=...        # or ANTHROPIC_API_KEY, or OPENROUTER_API_KEY
+uvicorn app.main:app --reload    # open http://localhost:8000
 ```
-With no key set, uploads stay "pending" and are never lost; add a key and upload again to retry.
+Run the tests with `pytest -q`; they need no key.
 
-| Variable | Default | Meaning |
-|---|---|---|
-| `PAYTRAIL_PROVIDER` | auto | `claude`, `gemini` or `openrouter`. Auto picks the first provider with a key, in that order |
-| `PAYTRAIL_MODEL` | `claude-sonnet-5-5` | Claude model |
-| `PAYTRAIL_OPENROUTER_MODEL` | `google/gemma-4-31b-it:free,google/gemma-4-26b-a4b-it:free` | Comma-separated OpenRouter model ids, tried in order. A rate-limited or failing model falls through to the next; after a full failed pass it waits and tries the list once more |
-| `PAYTRAIL_GEMINI_MODEL` | `gemini-3.5-flash-lite,gemini-3.1-flash-lite` | Comma-separated Gemini model ids, tried in order with the same fallback behaviour |
-| `PAYTRAIL_DB` | `sqlite:///paytrail.db` | Database URL |
+**Privacy:** screenshots are sent to the provider you choose. Free tiers may use them to improve their products,
+so crop or redact names and UPI IDs first.
 
-**Privacy note:** screenshots contain payment details. Google's Gemini free tier may use submitted content to
-improve its products, and free OpenRouter models may be logged or trained on by their providers. Check the
-policy first, and crop or redact UPI IDs and names before uploading real data.
+## How I used AI and how I checked its work
+Claude proposed the architecture and wrote the code, tests and docs. I made the product decisions and ran it on
+real screenshots. Tests alone were not enough:
+- **Real use** showed that both free OpenRouter models failed together, because they share one quota. Gemini was
+  added as a separate provider.
+- **A later AI review** reproduced seven bugs while every test passed. In one, correcting a single Hindi merchant
+  name changed the category of every merchant. All seven are fixed.
 
-## API
-| Method | Path | Purpose |
-|---|---|---|
-| POST | `/api/uploads` | Upload one or more screenshots |
-| GET | `/api/transactions` | The ledger |
-| PATCH | `/api/transactions/{id}/category` | Recategorize and teach a rule |
-| GET | `/api/review` | Items waiting for review |
-| POST | `/api/review/{id}/resolve` | Fix an item and add it to the ledger |
-| POST | `/api/review/{id}/dismiss` | Discard an item for good |
-| GET | `/api/pending` | Uploads that are pending (API outage) or failed |
-| GET | `/api/summary` | Totals by category |
+Full record: [AI_USAGE.md](AI_USAGE.md). Conversations: [sessions/](sessions/README.md).
 
-## Known limitations
-- Extraction quality on real screenshots is not yet measured; the prompt and thresholds are untuned.
-- Free OpenRouter models are shared, rate limited (reportedly 50 requests/day without purchased credits) and can be down; expect `pending` uploads and more review items than with a strong paid model.
-- Cross-app dedupe is a heuristic (same amount and merchant within 5 minutes, different app).
-- Single user, no authentication, INR only, SQLite.
+## What is broken and what I would do next
+1. **"Seen in" is wrong for bank apps.** Only GPay, PhonePe and Paytm are recognized.
+2. **Categories are sometimes wrong.** Rules match inside words, so `ola` matches "Motorola". The dashboard can only
+   change a category that is still `Uncategorized`.
+3. **Some valid readings fail,** such as an amount written `1,250.00`.
+4. **Reviewers cannot see the screenshot,** because images are not stored.
+5. **Accuracy is not measured.** I would build a labelled set of screenshots and tune the prompt and threshold on it.
